@@ -107,7 +107,8 @@ export class Combat {
       },
     });
     this.ordnance = new Ordnance(world.models.missile, world.effects, world.blocked, (m, target) => {
-      events.explode(m.position, m.side === 'player' ? 1 : 0.8);
+      // A full blast on the player's own aircraft would fill the screen.
+      events.explode(m.position, target === this.player ? 0.28 : 1);
       if (target === this.player) this.hurt(LEVELS[this.level].missile);
       else if (target instanceof Raider && target.hurt(100)) this.destroy(target);
     });

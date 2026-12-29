@@ -92,6 +92,8 @@ export class ChaseCamera {
       const side = camera.aspect > 1.2 ? 7 : 0;
       camera.lookAt(state.position);
       camera.translateX(-side);
+      // On tall screens it sits above the menu.
+      if (camera.aspect < 0.8) camera.translateY(-9);
     } else {
       camera.lookAt(this.target);
       camera.rotateZ(this.roll);

@@ -51,7 +51,7 @@ const SHOTS = {
   lock: {
     frames: 72,
     hud: true,
-    setup: () => { fight(2, 0); hunt(() => game.combat.lock.progress >= 0.7 && range() < 600 && range() > 420 && off() < 0.12); },
+    setup: () => { fight(2, 0); for (const r of game.combat.raiders) r.hasMissile = false; hunt(() => game.combat.lock.progress >= 0.7 && range() < 600 && range() > 420 && off() < 0.12); },
     frame: (i) => { if (i === 12) game.input.trigger('missile'); chase({}); },
   },
   gun: {

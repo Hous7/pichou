@@ -140,7 +140,7 @@ put(jet(2.6), 6.5, 0.42, -0.3)
 pass_by = jet(2.2, 70, 2600) * np.exp(-((t_of(2.2) - 1.05) / 0.42) ** 2)
 put(pass_by, 9.0, 1.5)
 put(jet(2.2, 40, 500), 11.0, 0.5)
-for shot in (13.0 + 12 / 24,):
+for shot in (13.5,):
     tt = t_of(1.4)
     put(noise(1.4, 500, 4200) * np.exp(-tt * 2.6), shot, 0.55, 0.2)
 for i in range(int(2 / 0.0625)):

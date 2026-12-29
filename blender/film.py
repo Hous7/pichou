@@ -138,5 +138,5 @@ else:
         aim(lerp3(a, b, t), lerp3(la, lb, t), fa + (fb - fa) * t)
         scene.render.image_settings.file_format = 'JPEG'
         scene.render.image_settings.quality = 94
-        scene.render.filepath = os.path.join(OUT, f'{name}_{i:03d}.jpg')
+        scene.render.filepath = os.path.join(OUT, f'{i:03d}.jpg')
         bpy.ops.render.render(write_still=True)
