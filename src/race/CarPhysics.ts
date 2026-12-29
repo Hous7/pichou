@@ -1,5 +1,7 @@
 import { clamp, damp, wrapAngle } from '../core/math';
 import { CAR, CAR_HALF_WIDTH, circuit, type CircuitPoint, type Projection } from './circuit';
+import { kerbHeight } from './roadSurface';
+import { Suspension } from './Suspension';
 
 export interface DriverInput {
   throttle: number;
@@ -110,6 +112,7 @@ export class CarPhysics {
   offLine = false;
   place: Projection = { s: 0, lat: 0, index: 0 };
   readonly impacts: Impact[] = [];
+  readonly suspension = new Suspension();
   private steer = 0;
   private shiftTimer = 0;
   private carry = 0;
@@ -132,6 +135,7 @@ export class CarPhysics {
     this.frontSlide = this.rearSlide = 0;
     this.drsOpen = this.ersActive = false;
     this.impacts.length = 0;
+    this.suspension.reset();
     this.place = { s: circuit.wrapS(s), lat, index: circuit.indexAt(s) };
   }
 
@@ -150,13 +154,15 @@ export class CarPhysics {
     while (this.carry >= SUBSTEP) {
       this.carry -= SUBSTEP;
       this.step(SUBSTEP, input, ctx);
+      const angle = wrapAngle(this.heading - circuit.heading[this.place.index]);
+      this.suspension.update(SUBSTEP, { s: this.place.s, lat: this.place.lat, angle }, this.forward, this.gLong, this.gLat);
     }
   }
 
   private step(dt: number, input: DriverInput, ctx: CarContext): void {
     const v = Math.max(this.forward, 0);
     const point = circuit.at(this.place.s, track);
-    const { curvature, slope, halfWidth, wallLeft, wallRight, line } = point;
+    const { slope, halfWidth, wallLeft, wallRight, line } = point;
 
     // --- Pedals and driving help ---
     let throttle = clamp(input.throttle, 0, 1);
@@ -207,8 +213,9 @@ export class CarPhysics {
 
     const surface = Math.abs(this.place.lat) > halfWidth + 1.1 ? 0.82 : 1;
     this.offLine = surface < 1;
-    this.onKerb = Math.abs(this.place.lat) > halfWidth - 0.7 && !this.offLine && Math.abs(curvature) > 0.004;
-    const grip = CAR.mu * surface * (this.drsOpen ? 0.93 : 1);
+    this.onKerb = Math.max(kerbHeight(this.place.s, this.place.lat - 0.8), kerbHeight(this.place.s, this.place.lat + 0.8)) > 0.012;
+    // Wheels that hop over kerbs and bumps grip less.
+    const grip = CAR.mu * this.suspension.contact * surface * (this.drsOpen ? 0.93 : 1);
     const transfer = clamp((this.gLong * CG_HEIGHT) / WHEELBASE, -2.5, 2.5);
     const frontCap = grip * Math.max(1, load * 0.49 - transfer);
     const rearCap = grip * Math.max(1, load * 0.51 + transfer) * 1.13;

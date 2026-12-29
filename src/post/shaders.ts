@@ -56,6 +56,53 @@ void main() {
   gl_FragColor = vec4(sum / float(TAPS), 1.0);
 }`;
 
+/**
+ * Motion blur from the depth buffer. Each pixel is placed in the world, then
+ * moved back to where it was one shutter ago: with the street if it belongs to
+ * the street, or with a car if it lies inside that car's box.
+ */
+export const MOTION_BODIES = 6;
+export const MOTION_BLUR = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D tInput;
+uniform sampler2D tDepth;
+uniform vec4 uLens; // near, far, tan(half fov) * aspect, tan(half fov)
+uniform mat4 uBefore; // view space now -> clip space before
+uniform mat4 uToBody[${MOTION_BODIES}]; // view space now -> body space
+uniform mat4 uBodyBefore[${MOTION_BODIES}]; // body space -> clip space before
+uniform int uBodies;
+uniform float uShutter;
+uniform float uAspect;
+const int TAPS = 13;
+float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+float viewDepth(vec2 uv) {
+  float d = texture2D(tDepth, uv).r;
+  return uLens.x * uLens.y / (uLens.y - d * (uLens.y - uLens.x));
+}
+void main() {
+  float z = viewDepth(vUv);
+  vec4 p = vec4((vUv * 2.0 - 1.0) * uLens.zw * z, -z, 1.0);
+  vec4 was = uBefore * p;
+  for (int i = 0; i < ${MOTION_BODIES}; i++) {
+    if (i >= uBodies) break;
+    vec3 q = (uToBody[i] * p).xyz;
+    if (abs(q.x) < 1.06 && abs(q.z) < 3.05 && q.y > 0.02 && q.y < 1.15) { was = uBodyBefore[i] * vec4(q, 1.0); break; }
+  }
+  vec2 move = was.w > 0.05 ? (vUv - (was.xy / was.w * 0.5 + 0.5)) * uShutter : vec2(0.0);
+  float size = length(move * vec2(uAspect, 1.0));
+  move *= min(1.0, 0.075 / max(size, 1e-5));
+  if (size < 0.0008) { gl_FragColor = texture2D(tInput, vUv); return; }
+  float jitter = ign(gl_FragCoord.xy) - 0.5;
+  vec4 sum = vec4(min(texture2D(tInput, vUv).rgb, vec3(30.0)), 1.0);
+  for (int i = 0; i < TAPS; i++) {
+    vec2 uv = vUv + move * ((float(i) + 0.5 + jitter) / float(TAPS) - 0.5);
+    // Something nearer, such as your own car, must not smear over the road behind it.
+    float w = step(z * 0.92 - 0.15, viewDepth(uv)) * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+    sum += vec4(min(texture2D(tInput, uv).rgb, vec3(30.0)), 1.0) * w;
+  }
+  gl_FragColor = vec4(sum.rgb / sum.a, 1.0);
+}`;
+
 /** Bloom composite, vignette, ACES tone map, warm split-tone, sRGB encode, dither. */
 export const GRADE = /* glsl */ `
 varying vec2 vUv;

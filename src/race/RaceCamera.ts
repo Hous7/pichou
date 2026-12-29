@@ -72,7 +72,7 @@ export class RaceCamera {
       this.aim.set(t.x - Math.sin(t.heading) * lead, t.y + 0.75 + t.slope * lead, t.z - Math.cos(t.heading) * lead);
       this.fov = damp(this.fov, lerp(54, 74, pace ** 1.4), 5, dt);
     } else {
-      const [forward, up, fov, drop] = { pod: [-0.62, 1.22, 66, 0.1], cockpit: [-0.02, 0.86, 70, 0.045], nose: [2.0, 0.62, 74, 0.02] }[this.view];
+      const [forward, up, fov, drop] = { pod: [-0.62, 1.22, 66, 0.1], cockpit: [-0.02, 0.81, 70, 0.02], nose: [2.0, 0.62, 74, 0.02] }[this.view];
       const way = this.lookBack ? -1 : 1;
       const f = this.lookBack ? -forward - 2.6 : forward;
       const cos = Math.cos(t.heading);

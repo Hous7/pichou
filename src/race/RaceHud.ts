@@ -61,6 +61,7 @@ export class RaceHud {
   onStart: () => void = () => {};
   onResume: () => void = () => {};
   onQuit: () => void = () => {};
+  onFilm: () => void = () => {};
   private readonly el: Record<string, HTMLElement> = {};
   private readonly text = new Map<HTMLElement, string>();
   private readonly dots = new Map<Entrant, SVGCircleElement>();
@@ -104,7 +105,7 @@ export class RaceHud {
           <p class="where" lang="ar" dir="rtl">الكاف</p>
           <h1>Grand Prix du&nbsp;Kef</h1>
           <p class="lede">${(circuit.length / 1000).toFixed(2)} km of city streets: down the avenue, up round the Kasbah and back through the medina.</p>
-          <form id="setup">${pick}<p class="record" id="record"></p><button type="submit" class="go">Start</button></form>
+          <form id="setup">${pick}<p class="record" id="record"></p><button type="submit" class="go">Start</button><button type="button" id="film">Watch the film</button></form>
         </div>
       </section>
       <section class="menu small" id="pause" hidden>
@@ -136,6 +137,7 @@ export class RaceHud {
     });
     sync();
     const click = (id: string, f: () => void) => this.el[id].addEventListener('click', f);
+    click('film', () => this.onFilm());
     click('resume', () => this.onResume());
     click('restart', () => this.onStart());
     click('again', () => this.onStart());
@@ -169,6 +171,12 @@ export class RaceHud {
     const focus = { menu: '.go', pause: '#resume', results: '#again', race: '' }[screen];
     if (focus) this.el[screen].querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  /** Keeps keys and screen readers off the menu while the film covers it. */
+  cover(on: boolean): void {
+    this.el.menu.inert = on;
+    if (!on) this.el.menu.querySelector<HTMLElement>('.go')?.focus({ preventScroll: true });
   }
 
   toggleKeys(): void {

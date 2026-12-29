@@ -6,4 +6,5 @@ blender/__pycache__/
 film/out/
 film/public/shots/
 film/public/score.wav
+film/public/race-score.wav
 __pycache__/

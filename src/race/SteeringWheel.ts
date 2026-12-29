@@ -31,7 +31,12 @@ export class SteeringWheel {
       for (let i = 0; i < 4; i++) add(new THREE.CapsuleGeometry(0.0125, 0.034, 4, 10).rotateZ(Math.PI / 2), glove, side * 0.139, 0.034 - i * 0.024, 0.014);
       add(new THREE.CapsuleGeometry(0.013, 0.04, 4, 10).rotateZ(side * -0.9), glove, side * 0.118, 0.055, 0.016);
       add(new THREE.SphereGeometry(0.036, 14, 10).scale(0.8, 1.35, 0.8), glove, side * 0.163, -0.002, -0.004);
-      add(new THREE.CylinderGeometry(0.03, 0.042, 0.26, 12).rotateX(1.05).rotateZ(side * 0.35), glove, side * 0.215, -0.09, 0.1);
+      // Forearm from the wrist back and down to the elbow.
+      const wrist = new THREE.Vector3(side * 0.168, -0.02, 0.012);
+      const elbow = new THREE.Vector3(side * 0.235, -0.17, 0.27);
+      const arm = add(new THREE.CylinderGeometry(0.03, 0.044, wrist.distanceTo(elbow), 14), glove);
+      arm.position.copy(wrist).add(elbow).multiplyScalar(0.5);
+      arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), wrist.sub(elbow).normalize());
       for (const [k, color] of [0xff3b30, 0x2fd06f, 0x45c4f5].entries()) {
         add(new THREE.CylinderGeometry(0.0062, 0.0062, 0.008, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0.25 }), side * 0.092, 0.036 - k * 0.026, 0.004);
       }

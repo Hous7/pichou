@@ -1,9 +1,7 @@
-import '@fontsource/saira-condensed/latin-500.css';
-import '@fontsource/saira-condensed/latin-800.css';
-import type { CSSProperties, ReactNode } from 'react';
-import { AbsoluteFill, Audio, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion';
+import type { ReactNode } from 'react';
+import { AbsoluteFill, Audio, Easing, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion';
+import { clamp, Footage, Rise } from './kit';
 
-export const FPS = 24;
 const CREAM = '#fff4de';
 const AMBER = '#ffb14a';
 
@@ -24,32 +22,6 @@ type Shot = (typeof CUT)[number]['shot'];
 
 const START = Object.fromEntries(CUT.map((c, i) => [c.shot, CUT.slice(0, i).reduce((sum, d) => sum + d.frames, 0)])) as Record<Shot, number>;
 export const LENGTH = CUT.reduce((sum, c) => sum + c.frames, 0);
-
-const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
-const settle = { ...clamp, easing: Easing.out(Easing.cubic) };
-
-/** One shot, played from its captured or rendered frames, with a slow push in. */
-const Footage = ({ shot, frames }: { shot: Shot; frames: number }) => {
-  const frame = useCurrentFrame();
-  const push = interpolate(frame, [0, frames], [1.01, 1.045]);
-  // Each cut lands a little bright, like a shutter opening.
-  const light = interpolate(frame, [0, 7], [1.5, 1], settle);
-  return (
-    <AbsoluteFill style={{ filter: `brightness(${light})` }}>
-      <Img src={staticFile(`shots/${shot}/${String(frame).padStart(3, '0')}.jpg`)} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${push})` }} />
-    </AbsoluteFill>
-  );
-};
-
-/** Text that rises out of its own baseline. */
-const Rise = ({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: CSSProperties }) => {
-  const y = interpolate(useCurrentFrame() - delay, [0, 14], [108, 0], settle);
-  return (
-    <div style={{ overflow: 'hidden', ...style }}>
-      <div style={{ paddingBottom: '0.14em', transform: `translateY(${y}%)` }}>{children}</div>
-    </div>
-  );
-};
 
 const Caption = ({ frames, big, small }: { frames: number; big: string; small?: string }) => {
   const frame = useCurrentFrame();

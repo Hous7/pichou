@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AdaptiveResolution } from '../core/AdaptiveResolution';
+import type { Film } from '../ui/Film';
 import { clamp, damp, hash2, lerp, saturate, wrapAngle } from '../core/math';
 import { FOG_DENSITY, installAtmosphericFog } from '../environment/atmosphere';
 import { GoldenHourLighting, STREET_COVERAGE } from '../environment/GoldenHourLighting';
@@ -11,7 +12,8 @@ import { LandmarkSystem } from '../world/landmarks/LandmarkSystem';
 import { siteById } from '../world/landmarkSites';
 import { TerrainSystem } from '../world/TerrainSystem';
 import { autopilot } from './autopilot';
-import { CarModel, type CarPose } from './CarModel';
+import { CarGrid, SHUTTER, type CarParts } from './CarGrid';
+import type { CarModel, CarPose } from './CarModel';
 import { CarPhysics, MAX_RPM, type CarContext, type DriverInput } from './CarPhysics';
 import { carveGround, circuit, lapDistance, nearCircuit, START_S } from './circuit';
 import { RaceAudio, type PassingCar } from './RaceAudio';
@@ -22,7 +24,9 @@ import { loadStore, RaceHud, saveStore } from './RaceHud';
 import { RaceInput, type RaceAction } from './RaceInput';
 import { Rival, TEAMS, type OnTrack } from './Rivals';
 import { SteeringWheel } from './SteeringWheel';
+import { StreetProbes } from './StreetProbes';
 import { StreetScene } from './StreetScene';
+import { Suspension } from './Suspension';
 import { GRID_SLOTS, gridSlot } from './TrackMesh';
 
 // Every module that samples terrain must see the road cut and the cleared street.
@@ -77,7 +81,11 @@ export class RaceGame {
   private readonly effects = new RaceEffects();
   private readonly audio = new RaceAudio();
   private readonly models: CarModel[];
-  private readonly ghost: CarModel;
+  private readonly grid: CarGrid;
+  private readonly probes: StreetProbes;
+  /** Springs of each rival. The player's belong to the physics. */
+  private readonly springs = TEAMS.slice(1).map(() => new Suspension());
+  private frameTime = 0;
   private readonly wheel = new SteeringWheel(0x23252b);
   private readonly timer = new THREE.Timer();
   private readonly resolution: AdaptiveResolution;
@@ -85,7 +93,8 @@ export class RaceGame {
   private readonly me: OnTrack = { s: 0, lat: 0, speed: 0 };
   private readonly field: OnTrack[] = [];
   private readonly target: CameraTarget = { x: 0, y: 0, z: 0, heading: 0, slope: 0, speed: 0, s: 0, gLong: 0, gLat: 0, rumble: 0 };
-  private readonly look = { speed: 0, vanishingPoint: new THREE.Vector2(0.5, 0.5) };
+  private readonly bodies: THREE.Matrix4[] = [];
+  private readonly look = { speed: 0, vanishingPoint: new THREE.Vector2(0.5, 0.5), motion: { dt: 0, shutter: SHUTTER, bodies: this.bodies } };
   private readonly scratch = new THREE.Vector3();
   private readonly side = new THREE.Vector3();
   private readonly pose = {} as CarPose;
@@ -102,7 +111,7 @@ export class RaceGame {
   private recording: number[] = [];
   private keysHidden = false;
 
-  constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
+  constructor(canvas: HTMLCanvasElement, hud: RaceHud, parts: CarParts, private readonly film: Film) {
     installAtmosphericFog();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
@@ -114,22 +123,24 @@ export class RaceGame {
 
     const kasbah = siteById('kasbah');
     this.home = new THREE.Vector3(kasbah.x, 0, kasbah.z);
-    this.models = TEAMS.map((team, i) => new CarModel(team, i === 0 ? 0 : i % 3));
-    this.ghost = new CarModel(TEAMS[0], 0, true);
-    this.ghost.group.visible = false;
-    this.models[0].group.add(this.wheel.group);
+    this.grid = new CarGrid(parts, TEAMS);
+    this.models = this.grid.cars;
+    this.grid.ghost.visible = false;
+    this.models[0].body.add(this.wheel.group);
+    this.probes = new StreetProbes(this.renderer, Sky.createEnvironment(this.renderer, StreetProbes.size), this.grid.shiny);
     this.scene.add(
       this.sky.group, this.lighting.group, this.terrain.group, this.landmarks.group,
-      this.street.group, this.effects.group, this.ghost.group, ...this.models.map((m) => m.group),
+      this.street.group, this.effects.group, this.grid.ghost, this.grid.group,
     );
 
     const saved = loadStore<Lap>(RECORD_STORE);
     this.record = { time: saved.time ?? 0, path: saved.path ?? [] };
 
-    this.hud = new RaceHud(root);
+    this.hud = hud;
     this.hud.onStart = () => this.begin();
     this.hud.onResume = () => this.setPaused(false);
     this.hud.onQuit = () => this.toMenu();
+    this.hud.onFilm = () => this.watchFilm(false);
     this.input.onAction((a) => this.act(a));
     this.hud.mountTouch(this.input.touch, (a) => this.input.trigger(a));
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -152,6 +163,11 @@ export class RaceGame {
     this.renderer.setAnimationLoop((now) => {
       this.timer.update(now);
       const frame = this.timer.getDelta();
+      // The film covers the page. Skip drawing, but keep building the city.
+      if (this.film.playing) {
+        if (!this.ready) this.step(frame);
+        return;
+      }
       if (this.ready) this.resolution.update(frame);
       this.step(frame);
       if (this.ready) this.render();
@@ -159,6 +175,16 @@ export class RaceGame {
   }
 
   // --- Sessions ---
+
+  /** Browsers block sound before the first click, so the opening run is silent. */
+  watchFilm(silent: boolean): void {
+    this.audio.silence();
+    this.hud.cover(true);
+    this.film.play(silent, () => {
+      this.timer.reset();
+      this.hud.cover(false);
+    });
+  }
 
   /** The menu plays over a live race filmed by trackside cameras. */
   private toMenu(): void {
@@ -241,7 +267,8 @@ export class RaceGame {
       (e) => this.onEvent(e),
     );
     this.models.forEach((m, i) => (m.group.visible = i === 0 || !trial));
-    this.ghost.group.visible = false;
+    this.grid.ghost.visible = false;
+    this.springs.forEach((s) => s.reset());
     this.recording = [];
   }
 
@@ -334,6 +361,7 @@ export class RaceGame {
       this.ready = true;
     }
     this.terrain.update(this.home, FORWARD);
+    this.frameTime = this.paused ? 0 : frame;
     if (this.paused) {
       this.input.read();
       return;
@@ -561,57 +589,57 @@ export class RaceGame {
         if (car.offLine && car.forward > 15 && Math.random() < dt * 14) this.effects.dust(x, car.y, z, vx, vz);
       }
     }
-    // Floors spark where the road dips at speed.
-    const spark = (x: number, y: number, z: number, speed: number, ux: number, uz: number, s: number, id: number) => {
-      if (speed < 66) return;
-      const bump = hash2(Math.floor(s / 7), 41 + id);
-      if (bump > 0.74 && Math.random() < dt * 40) this.effects.spray(x, y, z, ux * speed, uz * speed, 5, 2);
+    // Titanium skids spark when the springs let the floor touch the road.
+    const spark = (x: number, y: number, z: number, speed: number, ux: number, uz: number, springs: Suspension) => {
+      if (speed > 45 && springs.clearance <= 0.001 && Math.random() < dt * 60) this.effects.spray(x, y, z, ux * speed, uz * speed, 5, 2);
     };
-    spark(car.x + sin * 1.6, car.y, car.z + cos * 1.6, car.forward, -sin, -cos, car.place.s, 0);
+    spark(car.x + sin * 1.6, car.y, car.z + cos * 1.6, car.forward, -sin, -cos, car.suspension);
     for (const r of this.rivals) {
       if (Math.abs(circuit.gap(car.place.s, r.s)) > 160) continue;
       const s = Math.sin(r.heading);
       const c = Math.cos(r.heading);
-      spark(r.x + s * 1.6, r.y, r.z + c * 1.6, r.speed, -s, -c, r.s, r.index + 1);
+      spark(r.x + s * 1.6, r.y, r.z + c * 1.6, r.speed, -s, -c, this.springs[r.index]);
     }
   }
 
   private recordGhost(): void {
-    const { director, car, ghost } = this;
+    const { director, car } = this;
+    const { ghost } = this.grid;
     if (director.mode !== 'trial' || this.stage !== 'drive' || director.player.progress < 0) return;
     const t = director.lapTime(director.player) * GHOST_RATE;
     while (this.recording.length / 3 <= t) this.recording.push(+car.x.toFixed(2), +car.z.toFixed(2), +car.heading.toFixed(4));
     const { path } = this.record;
     const i = Math.floor(t);
     const n = path.length / 3;
-    ghost.group.visible = i + 1 < n;
-    if (!ghost.group.visible) return;
+    ghost.visible = i + 1 < n;
+    if (!ghost.visible) return;
     const f = t - i;
     const x = lerp(path[i * 3], path[i * 3 + 3], f);
     const z = lerp(path[i * 3 + 1], path[i * 3 + 4], f);
     const h = path[i * 3 + 2] + wrapAngle(path[i * 3 + 5] - path[i * 3 + 2]) * f;
     const at = circuit.locate(x, z, 40);
     const y = at ? circuit.at(at.s).y : 0;
-    ghost.group.position.set(x, y + 0.02, z);
-    ghost.group.rotation.set(at ? circuit.at(at.s).slope : 0, h, 0, 'YXZ');
+    ghost.position.set(x, y + 0.02, z);
+    ghost.rotation.set(at ? circuit.at(at.s).slope : 0, h, 0, 'YXZ');
   }
+
+  private readonly lastSpeeds = TEAMS.map(() => 0);
+  private readonly surge = TEAMS.map(() => 0);
 
   private syncModels(dt: number): void {
     const { car, pose } = this;
     const at = circuit.at(car.place.s);
     pose.x = car.x;
-    pose.y = car.y + (car.onKerb ? 0.03 : 0);
+    pose.y = car.y;
     pose.z = car.z;
     pose.heading = car.heading;
     pose.slope = at.slope * Math.cos(car.heading - at.heading);
     pose.speed = car.forward;
     pose.steer = car.steerAngle;
     pose.brake = car.brake;
-    pose.gLong = car.gLong;
     pose.gLat = car.gLat;
     pose.drs = car.drsOpen;
-    pose.rumble = car.onKerb ? 1 : 0;
-    this.models[0].update(pose, dt);
+    this.models[0].update(pose, car.suspension, dt);
     this.rivals.forEach((r, i) => {
       const p = circuit.at(r.s);
       pose.x = r.x;
@@ -622,11 +650,14 @@ export class RaceGame {
       pose.speed = r.speed;
       pose.steer = r.steer + r.wobble;
       pose.brake = this.director.running ? r.braking : 1;
-      pose.gLong = r.braking * -38;
       pose.gLat = p.curvature * r.speed * r.speed;
       pose.drs = false;
-      pose.rumble = 0;
-      this.models[i + 1].update(pose, dt);
+      const springs = this.springs[i];
+      const gLong = (r.speed - this.lastSpeeds[i]) / dt;
+      this.lastSpeeds[i] = r.speed;
+      this.surge[i] = damp(this.surge[i], clamp(gLong, -50, 25), 9, dt);
+      springs.update(dt, { s: r.s, lat: r.lat, angle: wrapAngle(r.heading - p.heading) }, r.speed, this.surge[i], pose.gLat);
+      this.models[i + 1].update(pose, springs, dt);
     });
   }
 
@@ -687,14 +718,18 @@ export class RaceGame {
   render(): void {
     const { camera } = this.race;
     this.lighting.update(this.scratch.copy(camera.position), this.side.set(0, 0, -1).applyQuaternion(camera.quaternion));
-    const onTrack = this.stage === 'drive';
-    this.look.speed = onTrack ? 0.72 * saturate((this.car.speed - 35) / 60) + (this.car.ersActive ? 0.14 : 0) : 0;
-    const ahead = this.scratch
-      .set(-Math.sin(this.car.heading), 0, -Math.cos(this.car.heading))
-      .multiplyScalar(120)
-      .add(this.side.set(this.car.x, this.car.y + 1, this.car.z))
-      .project(camera);
-    this.look.vanishingPoint.set(clamp(ahead.x * 0.5 + 0.5, 0.25, 0.75), clamp(ahead.y * 0.5 + 0.5, 0.3, 0.7));
+    // Once the city stands, photograph it for the reflections, one place per frame.
+    if (this.ready && !this.probes.done) {
+      this.probes.capture(this.scene, this.lighting, [this.grid.group, this.effects.group], this.car.place.s);
+      this.lighting.update(this.scratch.copy(camera.position), this.side.set(0, 0, -1).applyQuaternion(camera.quaternion));
+    }
+    this.probes.update(this.car.place.s);
+    this.grid.sync(camera);
+    this.bodies.length = 0;
+    for (const m of [...this.models].filter((m) => m.group.visible).sort((a, b) => a.group.position.distanceToSquared(camera.position) - b.group.position.distanceToSquared(camera.position))) {
+      this.bodies.push(m.group.matrixWorld);
+    }
+    this.look.motion.dt = this.frameTime;
     this.post.render(this.scene, camera, this.look);
   }
 

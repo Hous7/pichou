@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { GLOW_LAYER, glowUniforms } from '../effects/glow';
-import { BLOOM_DOWN, BLOOM_UP, FULLSCREEN_VERTEX, GRADE, RADIAL_BLUR } from './shaders';
+import { BLOOM_DOWN, BLOOM_UP, FULLSCREEN_VERTEX, GRADE, MOTION_BLUR, MOTION_BODIES, RADIAL_BLUR } from './shaders';
 
 const BLOOM_MIPS = 6;
 
@@ -25,7 +25,19 @@ export interface FrameLook {
   speed: number;
   /** Where the aircraft is heading, in 0..1 screen space. */
   vanishingPoint: THREE.Vector2;
+  /** Real motion blur instead of the radial one. */
+  motion?: Motion;
 }
+
+export interface Motion {
+  /** Time since the last frame, and how long the shutter stays open, seconds. */
+  dt: number;
+  shutter: number;
+  /** Things that move on their own, nearest first. Each matrix must be the same object every frame. */
+  bodies: readonly THREE.Matrix4[];
+}
+
+const matrices = (n: number) => Array.from({ length: n }, () => new THREE.Matrix4());
 
 /**
  * scene (HDR, MSAA) -> glow layer with depth test -> bloom mips
@@ -51,6 +63,22 @@ export class PostPipeline {
     uAspect: 1,
     uStrength: 0,
   });
+  private readonly motion = pass(MOTION_BLUR, {
+    tInput: null,
+    tDepth: null,
+    uLens: new THREE.Vector4(),
+    uBefore: new THREE.Matrix4(),
+    uToBody: matrices(MOTION_BODIES),
+    uBodyBefore: matrices(MOTION_BODIES),
+    uBodies: 0,
+    uShutter: 0,
+    uAspect: 1,
+  });
+  /** Last frame's camera and body transforms. */
+  private readonly lastView = new THREE.Matrix4();
+  private readonly lastClip = new THREE.Matrix4();
+  private readonly lastBodies = new Map<THREE.Matrix4, THREE.Matrix4>();
+  private hasLast = false;
   private readonly grade = pass(GRADE, {
     tInput: null,
     tBloom: null,
@@ -76,7 +104,7 @@ export class PostPipeline {
     this.blurred.setSize(w, h);
     this.glow.setSize(w >> 1, h >> 1);
     this.mips.forEach((m, i) => m.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2))));
-    this.blur.uniforms.uAspect.value = this.grade.uniforms.uAspect.value = w / h;
+    this.motion.uniforms.uAspect.value = this.blur.uniforms.uAspect.value = this.grade.uniforms.uAspect.value = w / h;
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, look: FrameLook): void {
@@ -92,7 +120,15 @@ export class PostPipeline {
     if (this.bloomEnabled) this.renderBloom(scene, camera);
 
     let frame: THREE.Texture = this.scene.texture;
-    if (this.blurEnabled && look.speed > 0.02) {
+    if (look.motion) {
+      if (this.blurEnabled && this.track(camera, look.motion)) {
+        this.motion.uniforms.tInput.value = frame;
+        this.motion.uniforms.tDepth.value = this.scene.depthTexture;
+        this.draw(this.motion, this.blurred);
+        frame = this.blurred.texture;
+      }
+      this.remember(camera, look.motion);
+    } else if (this.blurEnabled && look.speed > 0.02) {
       const u = this.blur.uniforms;
       u.tInput.value = frame;
       (u.uCenter.value as THREE.Vector2).copy(look.vanishingPoint);
@@ -107,6 +143,42 @@ export class PostPipeline {
     g.uBloom.value = this.bloomEnabled ? 0.34 : 0;
     g.uGrade.value = this.gradeEnabled ? 1 : 0;
     this.draw(this.grade, null);
+  }
+
+  /** Fills in the motion uniforms. False on the first frame and after a cut. */
+  private track(camera: THREE.PerspectiveCamera, { dt, shutter, bodies }: Motion): boolean {
+    if (!this.hasLast || dt <= 0) return false;
+    const view = camera.matrixWorld;
+    const jump = scratch.a.setFromMatrixPosition(view).distanceTo(scratch.b.setFromMatrixPosition(this.lastView));
+    const turn = scratch.a.setFromMatrixColumn(view, 2).angleTo(scratch.b.setFromMatrixColumn(this.lastView, 2));
+    if (jump > 160 * dt + 0.5 || turn > 9 * dt + 0.05) return false;
+    const u = this.motion.uniforms;
+    const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
+    (u.uLens.value as THREE.Vector4).set(camera.near, camera.far, tan * camera.aspect, tan);
+    (u.uBefore.value as THREE.Matrix4).multiplyMatrices(this.lastClip, view);
+    u.uShutter.value = Math.min(1, shutter / dt);
+    let n = 0;
+    for (const now of bodies) {
+      const before = this.lastBodies.get(now);
+      if (!before || n === MOTION_BODIES) continue;
+      (u.uToBody.value as THREE.Matrix4[])[n].copy(now).invert().multiply(view);
+      (u.uBodyBefore.value as THREE.Matrix4[])[n].multiplyMatrices(this.lastClip, before);
+      n++;
+    }
+    u.uBodies.value = n;
+    return true;
+  }
+
+  private remember(camera: THREE.PerspectiveCamera, { bodies }: Motion): void {
+    this.lastView.copy(camera.matrixWorld);
+    this.lastClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    for (const b of this.lastBodies.keys()) if (!bodies.includes(b)) this.lastBodies.delete(b);
+    for (const b of bodies) {
+      const kept = this.lastBodies.get(b);
+      if (kept) kept.copy(b);
+      else this.lastBodies.set(b, b.clone());
+    }
+    this.hasLast = true;
   }
 
   private renderBloom(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
@@ -146,3 +218,5 @@ export class PostPipeline {
     p.quad.render(this.renderer);
   }
 }
+
+const scratch = { a: new THREE.Vector3(), b: new THREE.Vector3() };

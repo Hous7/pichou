@@ -1,4 +1,13 @@
 import { Composition } from 'remotion';
-import { Film, FPS, LENGTH } from './Film';
+import { Film, LENGTH } from './Film';
+import { FPS } from './kit';
+import { Race, RACE_LENGTH } from './Race';
 
-export const Root = () => <Composition id="Film" component={Film} durationInFrames={LENGTH} fps={FPS} width={1280} height={720} />;
+const screen = { fps: FPS, width: 1280, height: 720 };
+
+export const Root = () => (
+  <>
+    <Composition id="Film" component={Film} durationInFrames={LENGTH} {...screen} />
+    <Composition id="Race" component={Race} durationInFrames={RACE_LENGTH} {...screen} />
+  </>
+);

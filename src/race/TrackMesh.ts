@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { smoothstep } from '../core/math';
 import { NOISE_GLSL } from '../environment/atmosphere';
-import { circuit, CORNERS, DRS_ZONE, START_S } from './circuit';
+import { circuit, DRS_ZONE, START_S } from './circuit';
+import { KERB_HEIGHT, KERB_PROFILE, kerbStrength, MEDINA } from './roadSurface';
 
 export const GRID_SLOTS = 10;
 export const gridSlot = (i: number): { s: number; lat: number } => ({ s: START_S - 9 - i * 8, lat: i % 2 ? 2.7 : -2.7 });
 
-const corner = (name: string) => CORNERS.find((c) => c.name === name)!.s;
 /** Stretch paved with pale limestone setts, down through the medina. */
-export const MEDINA = { from: corner('Medina descent') - 95, to: corner('Lower medina') + 150 };
+export { MEDINA };
 
 /** Extra gap behind the wall line for foam blocks at tight corners. */
 export function cushion(i: number, side: number): number {
@@ -254,7 +254,6 @@ export function fenced(i: number, side: number): boolean {
 /** Road, kerbs, barriers, fences and pavements, swept from the circuit data. */
 export function buildTrack(): THREE.Group {
   const group = new THREE.Group();
-  const n = circuit.count;
   const add = (g: THREE.BufferGeometry, m: THREE.Material, cast = false) => {
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true;
@@ -298,25 +297,11 @@ diffuseColor.rgb *= 0.72 + 0.4 * kefFbm(vec2(vKerb.x * 3.0, vKerb.y * 0.8));`,
       );
   };
   for (const side of [-1, 1]) {
-    const strength = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      const k = circuit.lineCurvature[i];
-      const lat = circuit.line[i] * side;
-      if (lat > circuit.halfWidth[i] - 2.4 && Math.abs(k) + Math.abs(circuit.curvature[i]) > 0.006) {
-        for (let d = -7; d <= 7; d++) strength[circuit.wrap(i + d)] = Math.max(strength[circuit.wrap(i + d)], 1 - Math.abs(d) / 8);
-      }
-    }
+    const strength = side < 0 ? kerbStrength.left : kerbStrength.right;
     add(
       sweep(
         (i) => {
-          const h = circuit.halfWidth[i] + 0.06;
-          const up = 0.055 * strength[i];
-          return [
-            { lat: side * h, lift: 0.004 },
-            { lat: side * (h + 0.3), lift: 0.004 + up },
-            { lat: side * (h + 0.85), lift: 0.004 + up * 1.15 },
-            { lat: side * (h + 1.05), lift: 0.004 },
-          ].sort((a, b) => a.lat - b.lat);
+          return KERB_PROFILE.map((k) => ({ lat: side * (circuit.halfWidth[i] + k.out), lift: 0.004 + KERB_HEIGHT * strength[i] * k.lift })).sort((a, b) => a.lat - b.lat);
         },
         (i, _k, c) => [c.lat, metres(i)],
         (i) => strength[i] > 0.02,

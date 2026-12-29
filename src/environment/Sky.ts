@@ -103,14 +103,14 @@ export class Sky {
   }
 
   /** Prefiltered environment map used for metal and glass reflections. */
-  static createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  static createEnvironment(renderer: THREE.WebGLRenderer, size = 256): THREE.Texture {
     const scene = new THREE.Scene();
     const material = createDomeMaterial(1);
     const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), material);
     mesh.frustumCulled = false;
     scene.add(mesh);
     const generator = new THREE.PMREMGenerator(renderer);
-    const texture = generator.fromScene(scene, 0, 0.1, 10).texture;
+    const texture = generator.fromScene(scene, 0, 0.1, 10, { size }).texture;
     generator.dispose();
     mesh.geometry.dispose();
     material.dispose();

@@ -3,7 +3,7 @@
 Two browser games that share one engine and one model of Le Kef, Tunisia. `index.html` is the flight. `race.html` is the street race.
 
 
-In the flight you take a twin-engine stealth jet up at sunset and hold off five waves of raiders, or fly free past seven landmarks. Built with Three.js, TypeScript and Vite. The aircraft come from Blender, the opening film from Remotion, and code generates the terrain, city, effects and sound.
+In the flight you take a twin-engine stealth jet up at sunset and hold off five waves of raiders, or fly free past seven landmarks. Built with Three.js, TypeScript and Vite. The aircraft and the race car come from Blender, both opening films from Remotion, and code generates the terrain, city, effects and sound.
 
 ## Run
 
@@ -62,7 +62,7 @@ Open `/?debug` to get a `game` object in the console with the loop stopped. Call
 
 ## Blender models
 
-`blender/` builds the jet, the raider and the missile from code, then bakes panel lines, wear and markings into textures. You need Python 3.13 and Blender's own Python package. The finished files are in `src/assets/models`, so the game does not need Blender to run.
+`blender/build.py` builds the jet, the raider and the missile from code, then bakes panel lines, wear and markings into textures. You need Python 3.13 and Blender's own Python package. The finished files are in `src/assets/models`, so the game does not need Blender to run.
 
 ```sh
 pip install bpy==5.3.1
@@ -105,6 +105,38 @@ A gamepad works too: triggers, left stick, A for boost, X for the wing, bumpers 
 - `circuit.ts`: centre line, racing line, target speeds, and the road cut into the terrain.
 - `CarPhysics.ts`: two-axle tyre model with downforce, gearbox, battery, movable wing and walls.
 - `Rivals.ts`, `RaceDirector.ts`: opponents, start lights, laps, positions and results. Rivals adjust their pace by up to 5% to stay near you.
-- `CarModel.ts`, `SteeringWheel.ts`, `TrackMesh.ts`, `StreetScene.ts`, `CityKit.ts`: everything you see.
+- `Suspension.ts`, `roadSurface.ts`: four spring-dampers, tyres and anti-roll bars on a road with kerbs, bumps and paving. Physics and graphics share it.
+- `CarModel.ts`, `CarGrid.ts`, `carMaterials.ts`: the rig, the instanced drawing of the whole field, and paint, carbon, tyre and lamp shaders.
+- `StreetProbes.ts`: HDR pictures of the street that the clear coat mirrors.
+- `SteeringWheel.ts`, `TrackMesh.ts`, `StreetScene.ts`, `CityKit.ts`: everything you see.
 - `RaceCamera.ts`, `RaceEffects.ts`, `RaceAudio.ts`, `RaceInput.ts`, `RaceHud.ts`: presentation. All sound is synthesised.
 - `RaceGame.ts`: wires it together. `race.html?debug` exposes `window.game` and leaves the loop to you.
+
+### How the car is made
+
+`blender/car.py` models the car, bakes it and writes `src/assets/models/car.glb`. The design is original.
+
+| Step | Where |
+| --- | --- |
+| Subdivision surface | Nose, tub, airbox, sidepods, halo and driver are low cages under a Subdivision Surface modifier |
+| Bevel | Every panel, wing plate, upright, wheel and lamp gets a Bevel modifier |
+| PBR materials | One baked atlas each for car and wheels: colour, roughness, metalness, normals |
+| Clear coat | Lacquer layer on paint, carbon, helmet and stickers |
+| Ray tracing | Cycles traces the shading in the textures, the soft shadow under the car, the wheel picture and the studio shots of the film. The running game uses rasterised graphics and does not trace rays |
+| Rig | Body, hubs, steering, wheels, rear flap and 24 arms that follow their joints |
+| Suspension | Seven degrees of freedom, solved 480 times a second |
+| HDRI | 14 HDR probes photographed around the lap when the game starts |
+| Emission | Rain light, side lamps, brake discs and screens feed the bloom pass |
+| Motion blur | Per pixel, from camera and car movement. Wheels blur along their own rotation |
+| Tone mapping | ACES curve in the final pass |
+| Instancing | Ten cars and their 40 wheels share about 25 draw calls |
+
+```sh
+python blender/car.py --quick                      # small textures, about 40 seconds
+python blender/car.py                              # final textures, about 6 minutes
+node film/capture-race.mjs --decals decals.png     # sticker sheet, with the dev server on port 5199
+python blender/car_film.py film/public/shots/race/hero --shot hero --decals decals.png   # also cage, bevel, pbr, coat
+node film/capture-race.mjs                         # street shots
+python film/race_score.py
+cd film && npm run render:race                     # writes out/grand-prix-du-kef.mp4, copy it to public/film/
+```
