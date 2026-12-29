@@ -620,6 +620,8 @@ export class RaceGame {
     const at = circuit.locate(x, z, 40);
     const y = at ? circuit.at(at.s).y : 0;
     ghost.position.set(x, y + 0.02, z);
+    // Clear when it overlaps your car, full strength from 7 m away.
+    this.grid.ghostPaint.opacity = 0.2 * clamp((Math.hypot(x - car.x, z - car.z) - 2) / 5, 0, 1);
     ghost.rotation.set(at ? circuit.at(at.s).slope : 0, h, 0, 'YXZ');
   }
 

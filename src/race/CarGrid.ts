@@ -103,6 +103,7 @@ export class CarGrid {
   readonly cars: CarModel[];
   /** Your best lap, driving beside you as light. */
   readonly ghost: THREE.Group;
+  readonly ghostPaint = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.2, depthWrite: false });
   /** Materials that mirror the street. */
   readonly shiny: THREE.MeshPhysicalMaterial[] = [];
   private readonly batches: Batch[] = [];
@@ -182,7 +183,7 @@ export class CarGrid {
 
   private buildGhost(): THREE.Group {
     const group = new THREE.Group();
-    const m = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.2, depthWrite: false });
+    const m = this.ghostPaint;
     const add = (name: string, x = 0, y = 0, z = 0, turn = 0) => {
       const mesh = new THREE.Mesh(this.parts.meshes.get(`Lo_${name}`)!.geometry, m);
       mesh.position.set(x, y, z);

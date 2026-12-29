@@ -156,6 +156,11 @@ tr.me td.purple { color: var(--purple); }
 .has-touch .dash { right: auto; left: 50%; transform: translateX(-50%); }
 
 @media (max-width: 1080px) { .keys { display: none; } }
+@media (max-height: 800px) {
+  .menu:not(.small) h1 { font-size: clamp(40px, 9vh, 60px); }
+  fieldset { display: grid; grid-template-columns: 92px 1fr; align-items: center; margin-bottom: 4px; }
+  legend { float: left; }
+}
 @media (max-width: 760px), (max-height: 520px) {
   body { font-size: 15px; }
   .tower { top: 8px; left: 8px; width: 132px; }
@@ -191,7 +196,5 @@ tr.me td.purple { color: var(--purple); }
   .has-touch .map { display: none; }
   .corners { bottom: auto; top: 8px; }
   .has-touch .corner { top: 60px; }
-  fieldset { display: grid; grid-template-columns: 92px 1fr; align-items: center; margin-bottom: 4px; }
-  legend { float: left; }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .loading, .race { transition: none; } }

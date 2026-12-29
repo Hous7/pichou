@@ -129,7 +129,7 @@ A gamepad works too: triggers, left stick, A for boost, X for the wing, bumpers 
 | Emission | Rain light, side lamps, brake discs and screens feed the bloom pass |
 | Motion blur | Per pixel, from camera and car movement. Wheels blur along their own rotation |
 | Tone mapping | ACES curve in the final pass |
-| Instancing | Ten cars and their 40 wheels share about 25 draw calls |
+| Instancing | Ten cars and their 40 wheels take about 65 draw calls, shadows included. A full frame fell from 859 to 549 |
 
 ```sh
 python blender/car.py --quick                      # small textures, about 40 seconds
