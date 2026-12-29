@@ -8,7 +8,7 @@ import { cypressGeometry } from '../world/props';
 import { siteById } from '../world/landmarkSites';
 import { circuit, CORNERS, START_S } from './circuit';
 import { BLUE, CityKit, createCityMaterial, FINISH, TURQUOISE, WALL } from './CityKit';
-import { createGlowMaterial, glowMesh } from './glowMaterial';
+import { createGlowMaterial, glowMesh } from '../effects/glowMaterial';
 import { buildTrack, cushion, fenced, MEDINA, wallAt } from './TrackMesh';
 
 const kasbah = siteById('kasbah');

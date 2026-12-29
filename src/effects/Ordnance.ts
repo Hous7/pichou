@@ -1,12 +1,19 @@
 import * as THREE from 'three';
 import { HARDPOINTS } from '../aircraft/AircraftModel';
 import type { FlightState } from '../aircraft/FlightModel';
+import { turnToward, type Target } from '../combat/targeting';
 import type { EffectsSystem } from './EffectsSystem';
 
-const ROCKETS = 8;
+const MISSILES = 12;
 const FLARES = 16;
-const ROCKET_LIFE = 3.6;
 const FLARE_LIFE = 2.6;
+const TOP_SPEED = { player: 430, raider: 265 };
+const TURN_RATE = { player: 2.4, raider: 1.15 };
+const LIFE = { player: 6, raider: 8 };
+/** The warhead goes off within this distance. */
+const FUSE = 9;
+
+type Side = 'player' | 'raider';
 
 interface Projectile {
   active: boolean;
@@ -14,95 +21,107 @@ interface Projectile {
   position: THREE.Vector3;
   previous: THREE.Vector3;
   velocity: THREE.Vector3;
-  mesh?: THREE.Mesh;
 }
 
-const createProjectile = (mesh?: THREE.Mesh): Projectile => ({
-  active: false,
-  age: 0,
-  position: new THREE.Vector3(),
-  previous: new THREE.Vector3(),
-  velocity: new THREE.Vector3(),
-  mesh,
+export interface Missile extends Projectile {
+  side: Side;
+  mesh: THREE.Mesh;
+  target?: Target;
+}
+
+const projectile = (): Projectile => ({
+  active: false, age: 0, position: new THREE.Vector3(), previous: new THREE.Vector3(), velocity: new THREE.Vector3(),
 });
 
-/** Pooled rockets and flares. */
+/** Pooled homing missiles and flares. */
 export class Ordnance {
   readonly group = new THREE.Group();
-  private readonly rockets: Projectile[];
-  private readonly flares = Array.from({ length: FLARES }, () => createProjectile());
+  readonly missiles: Missile[];
+  private readonly flares = Array.from({ length: FLARES }, projectile);
   private side = 0;
   private readonly aim = new THREE.Vector3();
+  private readonly heading = new THREE.Vector3();
 
   constructor(
+    model: THREE.Mesh,
     private readonly effects: EffectsSystem,
     private readonly blocked: (p: THREE.Vector3) => boolean,
-    private readonly onExplosion: (at: THREE.Vector3) => void,
+    private readonly onExplosion: (missile: Missile, hit?: Target) => void,
   ) {
-    const geometry = new THREE.CapsuleGeometry(0.12, 1.5, 4, 8).rotateX(Math.PI / 2);
-    const material = new THREE.MeshStandardMaterial({ color: 0xcfcac0, metalness: 0.7, roughness: 0.35 });
-    this.rockets = Array.from({ length: ROCKETS }, () => {
-      const mesh = new THREE.Mesh(geometry, material);
+    this.missiles = Array.from({ length: MISSILES }, () => {
+      const mesh = model.clone();
+      mesh.scale.setScalar(1.25);
       mesh.visible = false;
       this.group.add(mesh);
-      return createProjectile(mesh);
+      return { ...projectile(), side: 'player' as Side, mesh };
     });
   }
 
-  private launch(pool: Projectile[], state: FlightState, hardpoint: THREE.Vector3): Projectile {
-    const free = pool.find((p) => !p.active) ?? pool.reduce((a, b) => (a.age > b.age ? a : b));
-    free.active = true;
-    free.age = 0;
-    free.position.copy(hardpoint).applyQuaternion(state.quaternion).add(state.position);
-    free.previous.copy(free.position);
-    return free;
+  private free<T extends Projectile>(pool: T[]): T {
+    const p = pool.find((q) => !q.active) ?? pool.reduce((a, b) => (a.age > b.age ? a : b));
+    p.active = true;
+    p.age = 0;
+    return p;
   }
 
-  fireRocket(state: FlightState): void {
+  private place(p: Projectile, state: FlightState, hardpoint: THREE.Vector3): void {
+    p.position.copy(hardpoint).applyQuaternion(state.quaternion).add(state.position);
+    p.previous.copy(p.position);
+  }
+
+  /** Without a target the missile flies straight. */
+  fire(state: FlightState, target?: Target): void {
     this.side ^= 1;
-    const r = this.launch(this.rockets, state, HARDPOINTS.rockets[this.side]);
-    r.velocity.copy(state.forward).multiplyScalar(state.speed + 40);
-    r.mesh!.visible = true;
+    const m = this.free(this.missiles);
+    this.place(m, state, HARDPOINTS.rockets[this.side]);
+    m.side = 'player';
+    m.target = target;
+    m.velocity.copy(state.forward).multiplyScalar(state.speed + 40);
+    m.mesh.visible = true;
   }
 
+  fireFrom(position: THREE.Vector3, velocity: THREE.Vector3, target: Target): void {
+    const m = this.free(this.missiles);
+    m.position.copy(position).y -= 2;
+    m.previous.copy(m.position);
+    m.side = 'raider';
+    m.target = target;
+    m.velocity.copy(velocity).multiplyScalar(1.2);
+    m.mesh.visible = true;
+  }
+
+  /** Nearest hostile missile that is still tracking the player. */
+  threat(p: THREE.Vector3): Missile | undefined {
+    let best: Missile | undefined;
+    for (const m of this.missiles) {
+      if (m.active && m.side === 'raider' && m.target && (!best || m.position.distanceTo(p) < best.position.distanceTo(p))) best = m;
+    }
+    return best;
+  }
+
+  /** Drops flares. Hostile missiles closer than 900 m lose the aircraft. */
   dropFlares(state: FlightState): void {
     HARDPOINTS.flares.forEach((hardpoint, i) => {
-      const f = this.launch(this.flares, state, hardpoint);
+      const f = this.free(this.flares);
+      this.place(f, state, hardpoint);
       const out = i === 0 ? -1 : 1;
       f.velocity
         .set(out * (20 + Math.random() * 9), 9 + Math.random() * 6, 0)
         .applyQuaternion(state.quaternion)
-        .addScaledVector(state.forward, state.speed * 1.04);
+        .addScaledVector(state.forward, state.speed * 0.72);
     });
+    for (const m of this.missiles) {
+      if (m.active && m.side === 'raider' && m.position.distanceTo(state.position) < 900) m.target = undefined;
+    }
   }
 
   reset(): void {
-    for (const p of [...this.rockets, ...this.flares]) {
-      p.active = false;
-      if (p.mesh) p.mesh.visible = false;
-    }
+    for (const p of [...this.missiles, ...this.flares]) p.active = false;
+    for (const m of this.missiles) m.mesh.visible = false;
   }
 
   update(dt: number): void {
-    for (const r of this.rockets) {
-      if (!r.active) continue;
-      r.age += dt;
-      const speed = Math.min(r.velocity.length() + 260 * dt, 420);
-      r.velocity.setLength(speed);
-      // Slight droop, so a rocket fired level still reaches the ground.
-      r.velocity.y -= 16 * dt;
-      r.previous.copy(r.position);
-      r.position.addScaledVector(r.velocity, dt);
-      this.effects.rocketTrail(r.previous, r.position, dt);
-      r.mesh!.position.copy(r.position);
-      r.mesh!.lookAt(this.aim.copy(r.position).add(r.velocity));
-
-      if (r.age > ROCKET_LIFE || this.sweep(r)) {
-        r.active = false;
-        r.mesh!.visible = false;
-        this.onExplosion(r.position);
-      }
-    }
+    for (const m of this.missiles) if (m.active) this.fly(m, dt);
     for (const f of this.flares) {
       if (!f.active) continue;
       f.age += dt;
@@ -115,14 +134,43 @@ export class Ordnance {
     }
   }
 
-  /** Checks along the step, because a rocket covers several metres per frame. */
-  private sweep(r: Projectile): boolean {
-    const steps = Math.ceil(r.previous.distanceTo(r.position) / 3);
+  private fly(m: Missile, dt: number): void {
+    m.age += dt;
+    const speed = Math.min(m.velocity.length() + 260 * dt, TOP_SPEED[m.side]);
+    this.heading.copy(m.velocity).normalize();
+    if (m.target && !m.target.alive) m.target = undefined;
+    // It drops clear before it steers.
+    if (m.target && m.age > 0.25) {
+      const time = m.position.distanceTo(m.target.position) / speed;
+      this.aim.copy(m.target.velocity).multiplyScalar(Math.min(time, 1.5)).add(m.target.position).sub(m.position).normalize();
+      turnToward(this.heading, this.aim, TURN_RATE[m.side] * dt);
+    }
+    m.velocity.copy(this.heading).multiplyScalar(speed);
+    if (!m.target) m.velocity.y -= 16 * dt;
+    m.previous.copy(m.position);
+    m.position.addScaledVector(m.velocity, dt);
+    this.effects.rocketTrail(m.previous, m.position, dt);
+    m.mesh.position.copy(m.position);
+    // The model's nose is on -Z and lookAt points +Z.
+    m.mesh.lookAt(this.aim.copy(m.position).sub(m.velocity));
+
+    const hit = this.sweep(m);
+    if (hit || m.age > LIFE[m.side]) {
+      m.active = false;
+      m.mesh.visible = false;
+      this.onExplosion(m, hit === true ? undefined : hit || undefined);
+    }
+  }
+
+  /** Checks along the step, because a missile covers several metres per frame. */
+  private sweep(m: Missile): Target | boolean {
+    const steps = Math.ceil(m.previous.distanceTo(m.position) / 3);
     for (let i = 1; i <= steps; i++) {
-      this.aim.lerpVectors(r.previous, r.position, i / steps);
-      if (this.blocked(this.aim)) {
-        r.position.copy(this.aim);
-        return true;
+      this.aim.lerpVectors(m.previous, m.position, i / steps);
+      const near = m.target && this.aim.distanceTo(m.target.position) < FUSE;
+      if (near || (i % 2 === 0 && this.blocked(this.aim))) {
+        m.position.copy(this.aim);
+        return near ? m.target! : true;
       }
     }
     return false;

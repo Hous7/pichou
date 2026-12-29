@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loft, orientOutward, ringLoft } from '../aircraft/loft';
 import { clamp, damp } from '../core/math';
-import { createGlowMaterial, glowMesh } from './glowMaterial';
+import { createGlowMaterial, glowMesh } from '../effects/glowMaterial';
 import type { Team } from './Rivals';
 
 const FRONT_AXLE = -1.75;

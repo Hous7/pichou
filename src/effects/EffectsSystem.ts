@@ -178,6 +178,53 @@ export class EffectsSystem {
     });
   }
 
+  /** Thin exhaust behind a raider, or fire and black smoke once it is damaged. */
+  raiderTrail(from: THREE.Vector3, to: THREE.Vector3, dt: number, burning: boolean): void {
+    const count = Math.floor(from.distanceTo(to) / (burning ? 2.4 : 4) + Math.random());
+    this.trail(from, to, count, dt, (at, age) => {
+      if (burning) {
+        this.fire.emit(
+          {
+            position: at,
+            velocity: this.v.set(rand(-2, 2), rand(-1, 2), rand(-2, 2)),
+            life: rand(0.15, 0.35),
+            size: [1.6, 0.5],
+            from: [3.4, 1.3, 0.35, 0.8],
+            to: [1.4, 0.2, 0.03],
+          },
+          age,
+        );
+      }
+      this.smoke.emit(
+        {
+          position: at,
+          velocity: this.v.set(rand(-1, 1), rand(-0.5, 1.5), rand(-1, 1)),
+          life: burning ? rand(2, 3.6) : rand(1, 1.8),
+          size: [0.6, burning ? rand(4, 7) : 1.8],
+          from: burning ? [0.16, 0.11, 0.09, 0.6] : [0.75, 0.52, 0.46, 0.2],
+          to: burning ? [0.26, 0.21, 0.21] : [0.7, 0.55, 0.52],
+          drag: 0.6,
+        },
+        age,
+      );
+    });
+  }
+
+  spark(at: THREE.Vector3, count: number): void {
+    for (let i = 0; i < count; i++) {
+      randomDirection(this.v, 0.5).multiplyScalar(rand(10, 42));
+      this.sparks.emit({
+        position: at,
+        velocity: this.v,
+        life: rand(0.2, 0.55),
+        size: [0.4, 0.1],
+        from: [8, 4.4, 1.6, 1],
+        to: [2.4, 0.6, 0.1],
+        gravity: -20,
+      });
+    }
+  }
+
   flareTrail(from: THREE.Vector3, to: THREE.Vector3, dt: number): void {
     const count = Math.max(1, Math.round(from.distanceTo(to) / 1.6));
     this.trail(from, to, count, dt, (at, age) => {

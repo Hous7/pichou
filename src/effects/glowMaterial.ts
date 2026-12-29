@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLOW_PARS_FRAGMENT, glowUniforms, markGlowing } from '../effects/glow';
+import { GLOW_PARS_FRAGMENT, glowUniforms, markGlowing } from './glow';
 
 /** Unlit HDR colour that also feeds the bloom pass. Works for plain and instanced meshes. */
 export function createGlowMaterial(color: THREE.ColorRepresentation, intensity: number): THREE.ShaderMaterial {

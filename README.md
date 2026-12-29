@@ -3,7 +3,7 @@
 Two browser games that share one engine and one model of Le Kef, Tunisia. `index.html` is the flight. `race.html` is the street race.
 
 
-A 3D browser flying game over the highlands of Le Kef, Tunisia, at golden hour. Built with Three.js, TypeScript and Vite. All geometry, textures and effects are generated in code, so there are no asset files to load.
+In the flight you take a twin-engine stealth jet up at sunset and hold off five waves of raiders, or fly free past seven landmarks. Built with Three.js, TypeScript and Vite. The aircraft come from Blender, the opening film from Remotion, and code generates the terrain, city, effects and sound.
 
 ## Run
 
@@ -19,28 +19,34 @@ You need a browser with WebGL 2.
 
 ## Flight controls
 
-| Key | Action |
-| --- | --- |
-| S / ↓ | Climb |
-| W / ↑ | Dive |
-| A D / ← → | Bank |
-| Shift | Boost |
-| Space | Fire a rocket and drop flares |
-| F | Flares only |
-| X | Test explosion ahead of the aircraft |
-| R | Reset |
-| I | Invert pitch |
-| P | Turn post effects on or off, for comparison |
-| H | Hide the controls list |
+| Key | Gamepad | Action |
+| --- | --- | --- |
+| S / ↓, W / ↑ | Left stick | Climb, dive |
+| A D / ← → | Left stick | Bank |
+| Shift | Left trigger | Boost |
+| Space | Right trigger or A | Cannon |
+| F | X | Missile. It homes once the ring closes and the lock tone holds |
+| G | B | Flares. They shake off missiles within 900 m |
+| C | Y | Camera: chase, near, nose |
+| P or Esc | Start | Pause |
+| M, I, H | | Sound, invert pitch, key list |
+| R | | Restart free flight |
+| X, O | | Test explosion, post effects on or off |
 
-Touch devices get a thumb stick and buttons. Fly near all seven landmarks to complete the visited counter.
+Touch devices get a thumb stick and buttons.
+
+## Mission
+
+Raiders come in five waves. Hunters chase you. Strikers circle the Kasbah and wear the city down. You lose when the city falls or your third aircraft does. Kills within seven seconds of each other multiply the score up to five times. The hull repairs itself after five seconds without a hit. Veteran doubles the damage from cannon fire and strikes.
 
 ## Systems
 
 | System | Where | How it works |
 | --- | --- | --- |
 | Terrain | `src/world` | `heightfield.ts` is one analytic height function. Web workers build 600 m chunks at three detail levels, in priority order, around a point ahead of the aircraft. |
-| Aircraft | `src/aircraft` | Original twin-engine stealth jet in the spirit of the fictional F-52: chined hull, side intakes, diamond wings, canted tails, brushed gunmetal skin, gold-tinted reflective canopy. |
+| Aircraft | `src/aircraft` | Original twin-engine stealth jet in the spirit of the fictional F-52, loaded from `public/models/jet.glb`. Flaperons, stabilators, rudders and nozzle petals move with the controls. |
+| Combat | `src/combat` | Waves, raider pilots, lock-on, homing missiles and tracers. It runs without a renderer, so the tests play whole missions. |
+| Sound | `src/audio` | Engines, weapons and warnings, all synthesised. |
 | Lighting | `src/environment` | Sun at 13.5°. A texel-snapped shadow map covers nearby ground. Workers ray-march the height field to bake mountain shadows for all ground. Fog and sky share one colour function. |
 | Camera | `src/camera` | Damped heading, pitch and roll. Copies 50% of the bank, looks further ahead with speed, and widens from 56° to 86°. |
 | Particles | `src/effects` | Ring-buffer pools. The CPU writes a particle once and the vertex shader animates its whole life. |
@@ -52,7 +58,32 @@ Landmarks sit on one compressed route: Dar El Kous basilica, the Kasbah, Sidi Bo
 
 ## Debugging
 
-Open `/?debug` to get a `game` object in the console with the loop stopped. Call `game.step(1 / 30, { pitch: 0, roll: 0, boost: true })` and `game.render()` to advance it by hand.
+Open `/?debug` to get a `game` object in the console with the loop stopped. Call `game.step(1 / 30, { pitch: 0, roll: 0, boost: true, gun: false })` and `game.render()` to advance it by hand.
+
+## Blender models
+
+`blender/` builds the jet, the raider and the missile from code, then bakes panel lines, wear and markings into textures. You need Python 3.13 and Blender's own Python package. The finished files are in `public/models`, so the game does not need Blender to run.
+
+```sh
+pip install bpy==5.3.1
+node blender/decals.mjs            # markings sheet, needs Playwright
+python blender/build.py --quick    # small textures, about 20 seconds
+python blender/build.py            # final textures, a few minutes
+python blender/film.py film/public/shots/hero --shot hero   # studio frames for the film
+```
+
+## Opening film
+
+`film/` is a Remotion project with its own `package.json`. It cuts Cycles renders of the jet together with footage captured from the running game. `score.py` synthesises the music.
+
+```sh
+npx vite --port 5199               # the game, for capture
+node film/capture.mjs              # game footage into film/public/shots
+python film/score.py               # needs numpy
+cd film && npm install && npm run render
+```
+
+Copy `film/out/le-kef-flight.mp4` to `public/film/` to use it in the game. Remotion is free for individuals and for companies of up to three people. Larger companies need a licence: see its LICENSE.md.
 
 ## Grand Prix du Kef
 

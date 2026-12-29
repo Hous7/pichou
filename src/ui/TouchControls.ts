@@ -1,9 +1,9 @@
 import { clamp } from '../core/math';
-import type { Input } from '../core/Input';
+import type { Action, Input } from '../core/Input';
 
 const RADIUS = 52;
 
-/** Thumb stick and three buttons, shown only on touch devices. */
+/** Thumb stick and weapon buttons, shown only on touch devices. */
 export function mountTouchControls(root: HTMLElement, input: Input): void {
   if (!window.matchMedia('(pointer: coarse)').matches) return;
   const panel = document.createElement('div');
@@ -11,10 +11,12 @@ export function mountTouchControls(root: HTMLElement, input: Input): void {
   panel.innerHTML = `
     <div class="stick" aria-label="Flight stick"><i></i></div>
     <div class="pads">
-      <button type="button" data-do="reset">Reset</button>
-      <button type="button" data-do="fire">Rocket</button>
-      <button type="button" data-do="boost">Boost</button>
-    </div>`;
+      <button type="button" data-hold="boost">Boost</button>
+      <button type="button" data-do="flares">Flares</button>
+      <button type="button" data-do="missile">Missile</button>
+      <button type="button" data-hold="gun" class="big">Cannon</button>
+    </div>
+    <div class="extra"><button type="button" data-do="camera">Camera</button><button type="button" data-do="pause">Pause</button></div>`;
   root.append(panel);
   document.body.classList.add('has-touch');
 
@@ -42,16 +44,15 @@ export function mountTouchControls(root: HTMLElement, input: Input): void {
   stick.addEventListener('pointerup', release);
   stick.addEventListener('pointercancel', release);
 
-  for (const b of panel.querySelectorAll<HTMLButtonElement>('button')) {
-    const action = b.dataset.do;
-    if (action === 'boost') {
-      b.addEventListener('pointerdown', (e) => {
-        b.setPointerCapture(e.pointerId);
-        input.touch.boost = true;
-      });
-      for (const end of ['pointerup', 'pointercancel']) b.addEventListener(end, () => (input.touch.boost = false));
-    } else {
-      b.addEventListener('pointerdown', () => input.trigger(action === 'fire' ? 'fire' : 'reset'));
-    }
+  for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-hold]')) {
+    const key = b.dataset.hold as 'boost' | 'gun';
+    b.addEventListener('pointerdown', (e) => {
+      b.setPointerCapture(e.pointerId);
+      input.touch[key] = true;
+    });
+    for (const end of ['pointerup', 'pointercancel']) b.addEventListener(end, () => (input.touch[key] = false));
+  }
+  for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-do]')) {
+    b.addEventListener('click', () => input.trigger(b.dataset.do as Action));
   }
 }
