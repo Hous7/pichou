@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Skins a surface over a list of cross-sections with equal point counts.
@@ -162,4 +163,41 @@ export function orientOutward(g: THREE.BufferGeometry): THREE.BufferGeometry {
     for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
   }
   return g;
+}
+
+/** Keeps edges sharper than `angle` crisp, for the flat panels of a stealth airframe. */
+export const crease = (g: THREE.BufferGeometry, angle = 0.42): THREE.BufferGeometry =>
+  mergeVertices(toCreasedNormals(g, angle));
+
+export interface HullStation {
+  z: number;
+  /** Half width and height of the chine, the sharp edge running down each side. */
+  chine: number;
+  chineY: number;
+  top: number;
+  bottom: number;
+  /** Half widths of the flattened back and belly. */
+  back: number;
+  belly: number;
+}
+
+/** Fuselage with a hard chine, a rounded back and a flat belly. */
+export function hullLoft(stations: HullStation[]): THREE.BufferGeometry {
+  const sections = stations.map(({ z, chine, chineY, top, bottom, back, belly }) => {
+    const p = (x: number, y: number) => new THREE.Vector3(x, y, z);
+    const shoulderX = back + (chine - back) * 0.55;
+    const shoulderY = chineY + (top - chineY) * 0.62;
+    return [
+      p(chine, chineY),
+      p(shoulderX, shoulderY),
+      p(back, top - (top - chineY) * 0.1),
+      p(0, top),
+      p(-back, top - (top - chineY) * 0.1),
+      p(-shoulderX, shoulderY),
+      p(-chine, chineY),
+      p(-belly, bottom),
+      p(belly, bottom),
+    ];
+  });
+  return crease(orientOutward(loft(sections, { closed: true, caps: true })));
 }

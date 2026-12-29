@@ -6,8 +6,8 @@ export const CHASE = {
   /** Share of the aircraft's bank that the camera copies. */
   rollFollow: 0.5,
   fov: [56, 86],
-  distance: [20, 25],
-  height: [5.8, 4.6],
+  distance: [25, 30],
+  height: [7.4, 6],
   /** Metres ahead of the nose the camera aims at, from cruise to boost. */
   lookAhead: [28, 85],
   minClearance: 5,

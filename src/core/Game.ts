@@ -21,7 +21,7 @@ import { Input, type Action } from './Input';
 import { clamp, wrapAngle } from './math';
 
 const START_CLEARANCE = 150;
-const CRAFT_RADIUS = 1.8;
+const CRAFT_RADIUS = 2;
 const ROOFTOP_HEIGHT = 6;
 const RESPAWN_DELAY = 2.2;
 const MAX_STEP = 1 / 30;

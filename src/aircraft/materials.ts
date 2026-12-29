@@ -68,16 +68,16 @@ function roundelTexture(): THREE.Texture {
 export function createAircraftMaterials() {
   const maps = brushedMaps();
   return {
-    /** Bare brushed aluminium. Anisotropy stretches highlights across the grain. */
+    /** Gunmetal stealth skin with a brushed grain. Anisotropy stretches highlights across it. */
     skin: new THREE.MeshPhysicalMaterial({
-      color: 0xd5d8dc,
-      metalness: 1,
-      roughness: 0.46,
+      color: 0xb3a898,
+      metalness: 0.68,
+      roughness: 0.6,
       roughnessMap: maps.roughness,
       bumpMap: maps.bump,
-      bumpScale: 0.6,
-      anisotropy: 0.55,
-      envMapIntensity: 1.25,
+      bumpScale: 1.2,
+      anisotropy: 0.4,
+      envMapIntensity: 1.15,
     }),
     /** Lacquered red trim. */
     paint: new THREE.MeshPhysicalMaterial({
@@ -98,18 +98,19 @@ export function createAircraftMaterials() {
       side: THREE.DoubleSide,
     }),
     dark: new THREE.MeshStandardMaterial({ color: 0x17181b, metalness: 0.4, roughness: 0.6 }),
-    /** Smoked canopy: mostly reflection, with the cockpit faintly visible. */
+    /** Gold-tinted canopy: mostly reflection, with the cockpit faintly visible. */
     glass: new THREE.MeshPhysicalMaterial({
-      color: 0x0c1a22,
+      color: 0x3a2408,
       metalness: 0,
       roughness: 0.03,
       ior: 1.52,
       clearcoat: 1,
       clearcoatRoughness: 0.02,
       specularIntensity: 1,
+      specularColor: 0xffcf80,
       envMapIntensity: 2.4,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.66,
     }),
     roundel: new THREE.MeshStandardMaterial({
       map: roundelTexture(),
@@ -118,15 +119,6 @@ export function createAircraftMaterials() {
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-    }),
-    propBlur: new THREE.MeshStandardMaterial({
-      color: 0x9a9ea5,
-      metalness: 0.6,
-      roughness: 0.4,
-      transparent: true,
-      opacity: 0.1,
-      side: THREE.DoubleSide,
-      depthWrite: false,
     }),
   };
 }

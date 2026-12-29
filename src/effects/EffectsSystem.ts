@@ -14,7 +14,7 @@ function randomDirection(out: THREE.Vector3, upBias = 0): THREE.Vector3 {
 }
 
 /** Metres between puffs. Trails are spaced by distance, so they look the same at any frame rate. */
-const VAPOUR_STEP = 3.2;
+const VAPOUR_STEP = 1.8;
 const BOOST_SMOKE_STEP = 2.6;
 const EXHAUST_RATE = 70;
 
@@ -78,7 +78,7 @@ export class EffectsSystem {
               position: at,
               velocity: this.v.set(rand(-0.4, 0.4), rand(-0.3, 0.5), rand(-0.4, 0.4)),
               life: 2.6 + 2.6 * this.boost,
-              size: [0.16, 1.9 + 2.2 * this.boost],
+              size: [0.3, 1.9 + 2.2 * this.boost],
               from: [1.25, 0.98, 0.78, opacity],
               to: [0.9, 0.68, 0.6],
             },
@@ -125,7 +125,7 @@ export class EffectsSystem {
             position: this.p,
             velocity: this.v.set(rand(-0.5, 0.5), rand(-0.5, 0.5), rand(14, 20) + 22 * this.boost),
             life: rand(0.12, 0.2) + 0.1 * this.boost,
-            size: [0.3, 0.14 + 0.35 * this.boost],
+            size: [0.46, 0.2 + 0.5 * this.boost],
             from: [2.4, 1.0 + 0.3 * this.boost, 0.35 + 0.6 * this.boost, 0.34 + 0.3 * this.boost],
             to: [1.4, 0.22, 0.04],
           },
