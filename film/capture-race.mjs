@@ -1,6 +1,7 @@
 // Records the race shots of the Grand Prix film from the running game, one frame at a time.
 //   npx vite --port 5199        (in the repository root)
 //   node film/capture-race.mjs [shot ...]
+//   PREVIEW=1 node film/capture-race.mjs [shot ...]     only the middle frame of each
 //   node film/capture-race.mjs --decals OUT.png     saves the sticker sheet for blender/car_film.py
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,8 +20,9 @@ const SHOTS = {
   },
   suspension: {
     frames: 60,
-    setup: () => { solo(kerbAt(1) - 62, 27); game.steerTo = (s) => circuit.at(s).halfWidth - 0.15; drive(1); },
-    frame: () => { step(); rig(3.05, 0.62, -3.5, 0.5, 0.36, -1.45, 40); },
+    // Weave on and off the long kerb in front of the medina, so the left wheels climb and drop.
+    setup: () => { solo(2868, 30); game.steerTo = (s) => -5.35 - 0.8 * Math.sin((s - 2868) / 5.2); drive(0.7); },
+    frame: (i, t) => { step(); rig(-0.5 - 0.35 * t, 0.86, -3.75, -0.62, 0.32, -1.7, 44); },
   },
   mirror: {
     frames: 48,
@@ -68,7 +70,6 @@ async function record(name) {
     const { autopilot } = await import('/src/race/autopilot.ts');
     const { pursuitSteer } = await import('/src/race/CarPhysics.ts');
     const { circuit, START_S } = await import('/src/race/circuit.ts');
-    const { kerbStrength } = await import('/src/race/roadSurface.ts');
     for (let i = 0; i < 6000 && !game.ready; i++) {
       game.step(1 / 60);
       await new Promise((r) => setTimeout(r, 8));
@@ -85,15 +86,6 @@ async function record(name) {
     Object.assign(window, {
       circuit, step, START: START_S,
       drive: (s) => { for (let i = 0; i < s * 24; i++) step(); },
-      /** Longest right-hand kerb on a fairly straight piece of road. */
-      kerbAt: (n) => {
-        let best = 0, at = 0, run = 0;
-        for (let i = 0; i < circuit.count; i++) {
-          run = kerbStrength.right[i] > 0.9 && Math.abs(circuit.curvature[i]) < 0.012 ? run + 1 : 0;
-          if (run > best) { best = run; at = i - run + 1; }
-        }
-        return (at / circuit.count) * circuit.length;
-      },
       /** Where the ideal lap loses the most speed. */
       braking: () => {
         let best = 0, at = 0;
@@ -127,10 +119,14 @@ async function record(name) {
       },
     });
     game.look.motion.shutter = 1 / 44;
-    // Photograph the street before the first shot.
-    while (!game.probes.done) game.render();
   });
   await page.evaluate(`(${shot.setup})()`);
+  // Photograph the stretch of street this shot drives through.
+  await page.evaluate(() => {
+    game.probes.taken = 0;
+    for (let i = 0; i < 3; i++) game.render();
+    game.probes.taken = 99;
+  });
   await page.addStyleTag({ content: '#hud { visibility: hidden }' });
   const passes = shot.both ? [name, `${name}-raw`] : [name];
   for (const p of passes) {
@@ -138,7 +134,9 @@ async function record(name) {
     mkdirSync(`${root}${p}/`, { recursive: true });
   }
   await page.evaluate(`(${shot.frame})(0, 0); game.render();`);
-  for (let i = 0; i < shot.frames; i++) {
+  const middle = shot.frames >> 1;
+  for (let i = process.env.PREVIEW ? middle : 0; i < (process.env.PREVIEW ? middle + 1 : shot.frames); i++) {
+    if (process.env.PREVIEW) await page.evaluate(`for (let k = 0; k < ${middle}; k++) (${shot.frame})(k, k / ${shot.frames - 1}); game.render();`);
     await page.evaluate(`(${shot.frame})(${i}, ${i / (shot.frames - 1)}); game.render();`);
     const file = `${String(i).padStart(3, '0')}.jpg`;
     await page.screenshot({ path: `${root}${name}/${file}`, type: 'jpeg', quality: 93, timeout: 60000 });

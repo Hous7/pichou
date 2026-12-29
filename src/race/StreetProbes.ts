@@ -40,7 +40,7 @@ export class StreetProbes {
   capture(scene: THREE.Scene, lighting: GoldenHourLighting, hidden: readonly THREE.Object3D[], nearest: number): void {
     if (this.done) return;
     // Start where the player is, then work along the lap.
-    const first = Math.round((circuit.wrapS(nearest) / circuit.length) * COUNT);
+    const first = Math.floor((circuit.wrapS(nearest) / circuit.length) * COUNT);
     const k = (first + this.taken++) % COUNT;
     const p = circuit.at((k / COUNT) * circuit.length);
     const at = new THREE.Vector3(p.x, p.y + 1.3, p.z);
