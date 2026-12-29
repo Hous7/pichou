@@ -5,6 +5,7 @@ import {
   coniferDensity,
   cultivation,
   groveDensity,
+  isKeptClear,
   onLandmarkPad,
   sunVisibility,
   terrainHeight,
@@ -14,7 +15,9 @@ import { SUN_DIRECTION } from '../environment/sun';
 
 export const CHUNK_SIZE = 600;
 /** Grid cells per chunk side at each level of detail. */
-export const LOD_SEGMENTS = [96, 48, 24] as const;
+export const LOD_SEGMENTS = [96, 48, 24, 160] as const;
+/** Extra-fine level for ground seen from a car. The flight game never asks for it. */
+export const STREET_LOD = 3;
 const SHADE_CELLS = 24;
 const SKIRT_DEPTH = 45;
 
@@ -195,7 +198,7 @@ function scatterTrees(cx: number, cz: number): Float32Array {
       const z = cz * CHUNK_SIZE + lz;
       const grove = groveDensity(x, z);
       if (hash2(gi, gj, 23) > grove * 0.92 + 0.018) continue;
-      if (townDensity(x, z) > 0.1 || onLandmarkPad(x, z)) continue;
+      if (townDensity(x, z) > 0.1 || onLandmarkPad(x, z) || isKeptClear(x, z, 24)) continue;
       const y = terrainHeight(x, z);
       if (slopeAt(x, z, y) > 0.55) continue;
       out.push(lx, y - 0.4, lz, 0.75 + 0.6 * hash2(gi, gj, 24), hash2(gi, gj, 25) * Math.PI * 2);
@@ -217,7 +220,7 @@ function scatterConifers(cx: number, cz: number): Float32Array {
       const x = cx * CHUNK_SIZE + lx;
       const z = cz * CHUNK_SIZE + lz;
       if (hash2(gi, gj, 43) > coniferDensity(x, z)) continue;
-      if (onLandmarkPad(x, z, 4) || avenueDistance(x, z) < AVENUE.halfWidth + 6) continue;
+      if (onLandmarkPad(x, z, 4) || avenueDistance(x, z) < AVENUE.halfWidth + 6 || isKeptClear(x, z, 20)) continue;
       const y = terrainHeight(x, z);
       if (slopeAt(x, z, y) > 0.9) continue;
       out.push(lx, y - 0.6, lz, 0.7 + 0.65 * hash2(gi, gj, 44), hash2(gi, gj, 45) * Math.PI * 2);
@@ -239,7 +242,7 @@ function scatterHouses(cx: number, cz: number): Float32Array {
       const x = cx * CHUNK_SIZE + lx;
       const z = cz * CHUNK_SIZE + lz;
       if (hash2(gi, gj, 33) > townDensity(x, z) * 0.88) continue;
-      if (onLandmarkPad(x, z, 10) || avenueDistance(x, z) < AVENUE.halfWidth + 11) continue;
+      if (onLandmarkPad(x, z, 10) || avenueDistance(x, z) < AVENUE.halfWidth + 11 || isKeptClear(x, z, 42)) continue;
       // The west side of the avenue is a park.
       if (coniferDensity(x, z) > 0.3) continue;
       const y = terrainHeight(x, z);

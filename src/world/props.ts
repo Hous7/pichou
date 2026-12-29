@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash2 } from '../core/math';
-import { HOUSE_STRIDE, ROOF, TREE_STRIDE, type ChunkData } from './chunkBuilder';
+import { HOUSE_STRIDE, ROOF, STREET_LOD, TREE_STRIDE, type ChunkData } from './chunkBuilder';
 
 function tinted(geometry: THREE.BufferGeometry, color: number, shadeByHeight = 0): THREE.BufferGeometry {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
@@ -30,7 +30,7 @@ function oliveGeometry(): THREE.BufferGeometry {
 }
 
 /** Cypress: stacked narrow cones, as on the Kasbah slopes. */
-function cypressGeometry(): THREE.BufferGeometry {
+export function cypressGeometry(): THREE.BufferGeometry {
   return mergeGeometries([
     tinted(new THREE.CylinderGeometry(0.22, 0.32, 1.6, 5, 1, true).translate(0, 0.8, 0), 0x4a382a),
     tinted(new THREE.ConeGeometry(1.9, 6.5, 7).translate(0, 4.2, 0), 0x3f5330, 0.05),
@@ -119,8 +119,8 @@ export class PropFactory {
 
     return [
       // Far trees skip the shadow pass. At that range their shadows are a few pixels.
-      this.scatterPlants(this.olive, data.trees, data.lod === 0, leafTint(0)),
-      this.scatterPlants(this.cypress, data.conifers, data.lod === 0, leafTint(7)),
+      this.scatterPlants(this.olive, data.trees, data.lod === 0 || data.lod === STREET_LOD, leafTint(0)),
+      this.scatterPlants(this.cypress, data.conifers, data.lod === 0 || data.lod === STREET_LOD, leafTint(7)),
       this.scatterHouses(this.shell, data.houses, houses, true, wallTint),
       this.scatterHouses(this.trim, data.houses, houses, false),
       this.scatterHouses(this.tiles, data.houses, roofed(ROOF.tiled), true),

@@ -4,9 +4,21 @@ import { ChunkSource } from './ChunkSource';
 import { PropFactory } from './props';
 import { createTerrainMaterial } from './terrainMaterial';
 
-/** Outer radius of each LOD band, in chunks. */
-const LOD_RADII = [1.7, 4.2, 10.5] as const;
-const PROP_RADIUS = 3.6;
+export interface TerrainOptions {
+  /** Detail bands from the inside out. Radii are in chunks. */
+  bands: readonly { radius: number; lod: number }[];
+  propRadius: number;
+  createWorker?: () => Worker;
+}
+
+const FLIGHT_OPTIONS: TerrainOptions = {
+  bands: [
+    { radius: 1.7, lod: 0 },
+    { radius: 4.2, lod: 1 },
+    { radius: 10.5, lod: 2 },
+  ],
+  propRadius: 3.6,
+};
 /** Extra chunks kept past the outer band so turning around does not thrash. */
 const UNLOAD_MARGIN = 1.5;
 /** The loaded disc is pushed this many chunks ahead of the aircraft. */
@@ -32,9 +44,13 @@ export class TerrainSystem {
   private readonly material = createTerrainMaterial();
   private readonly indices = LOD_SEGMENTS.map((n) => new THREE.BufferAttribute(buildChunkIndex(n), 1));
   private readonly props = new PropFactory();
-  private readonly source = new ChunkSource((data) => this.receive(data));
+  private readonly source: ChunkSource;
   private queue: ChunkRequest[] = [];
   private lastPlan = { x: Infinity, z: Infinity };
+
+  constructor(private readonly options: TerrainOptions = FLIGHT_OPTIONS) {
+    this.source = new ChunkSource((data) => this.receive(data), options.createWorker);
+  }
 
   get loadedChunks(): number {
     let n = 0;
@@ -76,7 +92,9 @@ export class TerrainSystem {
   }
 
   private plan(focusX: number, focusZ: number, craftX: number, craftZ: number): void {
-    const outer = LOD_RADII[LOD_RADII.length - 1];
+    const { bands, propRadius } = this.options;
+    const last = bands[bands.length - 1];
+    const outer = last.radius;
     const jobs: { job: ChunkRequest; priority: number }[] = [];
 
     for (let cx = Math.floor(focusX - outer); cx <= focusX + outer; cx++) {
@@ -91,9 +109,8 @@ export class TerrainSystem {
           chunk = { cx, cz, lod: -1, props: false, scatter: [] };
           this.chunks.set(key, chunk);
         }
-        const lod = LOD_RADII.findIndex((r) => near <= r);
-        const wanted = lod < 0 ? LOD_RADII.length - 1 : lod;
-        const props = near <= PROP_RADIUS;
+        const wanted = (bands.find((b) => near <= b.radius) ?? last).lod;
+        const props = near <= propRadius;
         const have = chunk.pending ?? chunk;
         if (have.lod !== wanted || have.props !== props) {
           // Missing ground beats refining ground that is already there.

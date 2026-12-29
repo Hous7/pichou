@@ -6,7 +6,7 @@ import { AVENUE, terrainHeight } from './heightfield';
 const CARS = 44;
 const PALM_SPACING = 22;
 /** Yellow taxis first, then the usual whites, greys and a red. */
-const PAINT = [0xf0b414, 0xf0b414, 0xf0b414, 0xf2f2ee, 0xf2f2ee, 0x8b9096, 0x1d2128, 0xa8231d, 0x1f7f83];
+export const TRAFFIC_PAINT = [0xf0b414, 0xf0b414, 0xf0b414, 0xf2f2ee, 0xf2f2ee, 0x8b9096, 0x1d2128, 0xa8231d, 0x1f7f83];
 
 function colored(g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const out = g.index ? g.toNonIndexed() : g;
@@ -20,7 +20,7 @@ function colored(g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   return out;
 }
 
-function palmGeometry(): THREE.BufferGeometry {
+export function palmGeometry(): THREE.BufferGeometry {
   const parts = [colored(new THREE.CylinderGeometry(0.32, 0.5, 7.5, 7).translate(0, 3.75, 0), 0x6d5138)];
   for (let i = 0; i < 13; i++) {
     const frond = new THREE.PlaneGeometry(0.75, 3.8, 1, 4);
@@ -34,7 +34,7 @@ function palmGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-const carGeometry = (): THREE.BufferGeometry =>
+export const trafficCarGeometry = (): THREE.BufferGeometry =>
   mergeGeometries([
     colored(new THREE.BoxGeometry(1.8, 0.75, 4.3).translate(0, 0.7, 0), 0xffffff),
     colored(new THREE.BoxGeometry(1.55, 0.62, 2.2).translate(0, 1.36, 0.15), 0x59626b),
@@ -66,10 +66,10 @@ export class AvenueLife {
     this.dummy.scale.setScalar(1);
 
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.35 });
-    this.cars = new THREE.InstancedMesh(carGeometry(), paint, CARS);
+    this.cars = new THREE.InstancedMesh(trafficCarGeometry(), paint, CARS);
     const color = new THREE.Color();
     for (let i = 0; i < CARS; i++) {
-      this.cars.setColorAt(i, color.setHex(PAINT[Math.floor(hash2(i, 62) * PAINT.length)]));
+      this.cars.setColorAt(i, color.setHex(TRAFFIC_PAINT[Math.floor(hash2(i, 62) * TRAFFIC_PAINT.length)]));
     }
     for (const m of [palms, this.cars]) {
       m.castShadow = m.receiveShadow = true;

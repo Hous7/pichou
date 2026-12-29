@@ -11,7 +11,11 @@ export class ChunkSource {
   private readonly retries: ChunkRequest[] = [];
   private fallback = false;
 
-  constructor(private readonly onReady: (data: ChunkData) => void) {
+  constructor(
+    private readonly onReady: (data: ChunkData) => void,
+    private readonly createWorker: () => Worker = () =>
+      new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' }),
+  ) {
     const count = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
     try {
       for (let i = 0; i < count; i++) this.idle.push(this.spawn());
@@ -21,7 +25,7 @@ export class ChunkSource {
   }
 
   private spawn(): Worker {
-    const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
+    const worker = this.createWorker();
     worker.onmessage = (e: MessageEvent<ChunkData>) => {
       this.active.delete(worker);
       this.busy--;

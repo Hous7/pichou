@@ -114,8 +114,33 @@ const PADS = LANDMARK_SITES.filter((s) => s.pad > 0).map((s) => ({
   level: naturalHeight(s.x, s.z) + s.raise,
 }));
 
+export type GroundModifier = (x: number, z: number, height: number) => number;
+let groundModifier: GroundModifier | undefined;
+
+/**
+ * Lets another game mode reshape the ground, e.g. to cut a road into the hill.
+ * Install it in every thread that samples terrain, before the first sample.
+ */
+export function installGroundModifier(modifier: GroundModifier): void {
+  groundModifier = modifier;
+}
+
+export type KeepOut = (x: number, z: number, margin: number) => boolean;
+let keepOut: KeepOut | undefined;
+
+/** Reserves ground, e.g. a race circuit, that scattered houses and trees must avoid. */
+export function installKeepOut(test: KeepOut): void {
+  keepOut = test;
+}
+export const isKeptClear = (x: number, z: number, margin: number): boolean => keepOut?.(x, z, margin) ?? false;
+
 /** Ground height in metres at a world position. */
 export function terrainHeight(x: number, z: number): number {
+  const h = baseHeight(x, z);
+  return groundModifier ? groundModifier(x, z, h) : h;
+}
+
+function baseHeight(x: number, z: number): number {
   let h = naturalHeight(x, z);
   for (const p of PADS) {
     const dx = x - p.x;

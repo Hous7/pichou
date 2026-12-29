@@ -52,7 +52,7 @@ vStoneNormal = mat3(modelMatrix) * normal;`,
   return m;
 }
 
-function flagTexture(): THREE.Texture {
+export function flagTexture(): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = 192;
   canvas.height = 128;
