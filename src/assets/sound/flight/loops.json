@@ -1,0 +1,10 @@
+{
+ "air": 60.0,
+ "battle": 60.0,
+ "burner": 4.0,
+ "climax": 60.0,
+ "jet": 4.0,
+ "pulse": 60.0,
+ "turbine": 4.0,
+ "wind": 4.0
+}

@@ -96,7 +96,7 @@ Open `/race.html`. Ten cars race on a 3.54 km loop: the avenue, Porte de Tunis, 
 | Space | Open the rear wing (on the avenue, within one second of the car ahead) |
 | Q E | Shift gears in manual |
 | C, B | Change camera, look back |
-| R, P, M, H | Back to track, pause, sound, key list |
+| R, P, M, N, H | Back to track, pause, sound, music, key list |
 
 A gamepad works too: triggers, left stick, A for boost, X for the wing, bumpers for gears. Phones get a steering pad and accelerate by themselves.
 
@@ -109,7 +109,7 @@ A gamepad works too: triggers, left stick, A for boost, X for the wing, bumpers 
 - `CarModel.ts`, `CarGrid.ts`, `carMaterials.ts`: the rig, the instanced drawing of the whole field, and paint, carbon, tyre and lamp shaders.
 - `StreetProbes.ts`: HDR pictures of the street that the clear coat mirrors.
 - `SteeringWheel.ts`, `TrackMesh.ts`, `StreetScene.ts`, `CityKit.ts`: everything you see.
-- `RaceCamera.ts`, `RaceEffects.ts`, `RaceAudio.ts`, `RaceInput.ts`, `RaceHud.ts`: presentation. All sound is synthesised.
+- `RaceCamera.ts`, `RaceEffects.ts`, `RaceAudio.ts`, `RaceInput.ts`, `RaceHud.ts`: presentation.
 - `RaceGame.ts`: wires it together. `race.html?debug` exposes `window.game` and leaves the loop to you.
 
 ### How the car is made
@@ -139,4 +139,19 @@ python blender/car_film.py film/public/shots/race/hero --shot hero --decals deca
 node film/capture-race.mjs                         # street shots
 python film/race_score.py
 cd film && npm run render:race                     # writes out/grand-prix-du-kef.mp4, copy it to public/film/
+```
+
+## Sound
+
+`sound/` holds a small studio in Python: orchestra, choir, oud, nay, zokra, darbuka, taiko, engines and explosions, all made from code with no samples. It writes MP3 files to `src/assets/sound`, so the games do not need Python to run.
+
+- `studio.py`: instruments, room reverb, loudness and saving. Loops wrap their own echo, so they repeat without a click.
+- `music.py`: two original scores in D hijaz, one minute each. Each has four layers that run in step, plus short cues for lights, waves, wins and losses.
+- `effects.py`: the V6 at four engine speeds with and without load, tyres, kerbs, crashes, crowd, jet, afterburner, cannon, missiles and blasts.
+
+The games mix it live. `src/audio/Stage.ts` is the mixing desk, `Score.ts` fades the layers in time, and `RaceAudio.ts` and `FlightAudio.ts` decide what you hear. The music follows the action: speed, close rivals and the last lap in the race, and raiders, missiles and damage in the flight. M turns all sound off. N turns the music off, and so does a button in the pause menu.
+
+```sh
+python sound/music.py       # needs numpy and ffmpeg, about a minute
+python sound/effects.py
 ```

@@ -9,7 +9,7 @@ export type Screen = 'none' | 'menu' | 'pause' | 'debrief';
 
 const KEYS: [string, string][] = [
   ['S / ↓', 'Climb'], ['W / ↑', 'Dive'], ['A D / ← →', 'Bank'], ['Shift', 'Boost'], ['Space', 'Cannon'], ['F', 'Missile'],
-  ['G', 'Flares'], ['C', 'Camera'], ['P', 'Pause'], ['M', 'Sound'], ['I', 'Invert pitch'], ['R', 'Reset'], ['H', 'Show or hide keys'],
+  ['G', 'Flares'], ['C', 'Camera'], ['P', 'Pause'], ['M', 'Sound'], ['N', 'Music'], ['I', 'Invert pitch'], ['R', 'Reset'], ['H', 'Show or hide keys'],
 ];
 
 const TEMPLATE = `
@@ -59,7 +59,7 @@ const TEMPLATE = `
   </div>
 </section>
 <section class="menu small" data-ref="pause" hidden>
-  <div class="card"><h2>Paused</h2><div class="choices"><button type="button" class="go" data-ref="resume">Resume</button><button type="button" data-ref="restart">Restart</button><button type="button" data-ref="quit">Main menu</button></div></div>
+  <div class="card"><h2>Paused</h2><div class="choices"><button type="button" class="go" data-ref="resume">Resume</button><button type="button" data-ref="restart">Restart</button><button type="button" data-ref="music"></button><button type="button" data-ref="quit">Main menu</button></div></div>
 </section>
 <section class="menu small" data-ref="debrief" hidden>
   <div class="card"><h2 data-ref="verdict"></h2><p data-ref="reason"></p><dl class="tally" data-ref="tally"></dl><div class="choices"><button type="button" class="go" data-ref="again">Fly again</button><button type="button" data-ref="home">Main menu</button></div></div>
@@ -90,6 +90,7 @@ export class Hud {
   onFight: () => void = () => {};
   onFree: () => void = () => {};
   onFilm: () => void = () => {};
+  onMusic: () => void = () => {};
   onResume: () => void = () => {};
   onRestart: () => void = () => {};
   onQuit: () => void = () => {};
@@ -105,6 +106,7 @@ export class Hud {
     click('fight', () => this.onFight());
     click('free', () => this.onFree());
     click('film', () => this.onFilm());
+    click('music', () => this.onMusic());
     click('resume', () => this.onResume());
     for (const ref of ['restart', 'again']) click(ref, () => this.onRestart());
     for (const ref of ['quit', 'home']) click(ref, () => this.onQuit());
@@ -126,6 +128,11 @@ export class Hud {
     const el = this.refs[ref];
     el.style.transform = `scaleX(${value.toFixed(3)})`;
     el.classList.toggle('low', value < low);
+  }
+
+  music(on: boolean): void {
+    this.text('music', on ? 'Music on' : 'Music off');
+    this.refs.music.setAttribute('aria-pressed', String(on));
   }
 
   show(screen: Screen, flying: boolean, fighting = false): void {

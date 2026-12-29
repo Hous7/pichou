@@ -1,10 +1,10 @@
 import { clamp } from '../core/math';
 import type { DriverInput } from './CarPhysics';
 
-export type RaceAction = 'camera' | 'reset' | 'pause' | 'mute' | 'help' | 'shiftUp' | 'shiftDown' | 'post';
+export type RaceAction = 'camera' | 'reset' | 'pause' | 'mute' | 'music' | 'help' | 'shiftUp' | 'shiftDown' | 'post';
 
 const KEYS: Record<string, RaceAction> = {
-  KeyC: 'camera', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyH: 'help', KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyO: 'post',
+  KeyC: 'camera', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyN: 'music', KeyH: 'help', KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyO: 'post',
 };
 /** Standard gamepad buttons that act once per press. */
 const BUTTONS: Record<number, RaceAction> = { 3: 'camera', 4: 'shiftDown', 5: 'shiftUp', 8: 'reset', 9: 'pause' };

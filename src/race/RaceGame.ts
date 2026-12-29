@@ -141,6 +141,8 @@ export class RaceGame {
     this.hud.onResume = () => this.setPaused(false);
     this.hud.onQuit = () => this.toMenu();
     this.hud.onFilm = () => this.watchFilm(false);
+    this.hud.onMusic = () => this.toggleMusic();
+    this.hud.music(this.audio.stage.musicOn);
     this.input.onAction((a) => this.act(a));
     this.hud.mountTouch(this.input.touch, (a) => this.input.trigger(a));
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -156,6 +158,8 @@ export class RaceGame {
     this.resize(ratio);
     window.addEventListener('resize', () => this.resize());
     this.timer.connect(document);
+    // The menu has music, which browsers allow after the first touch or key.
+    for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => this.audio.start(), { once: true });
     this.toMenu();
   }
 
@@ -164,6 +168,7 @@ export class RaceGame {
       this.timer.update(now);
       const frame = this.timer.getDelta();
       // The film covers the page. Skip drawing, but keep building the city.
+      this.audio.curtain(this.film.playing);
       if (this.film.playing) {
         if (!this.ready) this.step(frame);
         return;
@@ -178,7 +183,7 @@ export class RaceGame {
 
   /** Browsers block sound before the first click, so the opening run is silent. */
   watchFilm(silent: boolean): void {
-    this.audio.silence();
+    this.audio.curtain(true);
     this.hud.cover(true);
     this.film.play(silent, () => {
       this.timer.reset();
@@ -202,7 +207,8 @@ export class RaceGame {
     this.effects.clear();
     this.street.setLights(0);
     this.hud.lights(0, false);
-    this.audio.silence();
+    this.audio.rest();
+    this.audio.setScene('menu');
     this.race.snap(this.car as never);
     this.hud.show('menu', this.record.time);
   }
@@ -236,8 +242,10 @@ export class RaceGame {
       this.syncTarget();
       this.race.snap(this.target);
       this.hud.toast('Time trial', this.record.time ? `Beat ${formatTime(this.record.time)}` : 'Set a lap to race your ghost');
+      this.audio.setScene('race');
     } else {
       this.stage = 'intro';
+      this.audio.setScene('grid');
     }
   }
 
@@ -277,28 +285,34 @@ export class RaceGame {
     if (e.type === 'light') {
       this.street.setLights(e.count);
       this.hud.lights(e.count, true);
-      this.audio.beep(392);
+      this.audio.setScene('lights');
+      this.audio.light(e.count);
     } else if (e.type === 'go') {
       this.street.setLights(0);
       this.hud.lights(0, false);
       this.hud.toast('Go', '', 'good');
-      this.audio.beep(784, 0.4, 0.2);
+      this.audio.go();
+      this.audio.setScene('race');
       this.excitement = 1;
     } else if (e.type === 'position') {
+      this.audio.cue(e.to < e.from ? 'gain' : 'lost');
       this.hud.toast(`P${e.to}`, e.to < e.from ? 'Position gained' : 'Position lost', e.to < e.from ? 'good' : '');
     } else if (e.type === 'corner') {
       if (this.stage === 'drive') this.hud.corner(e.name);
     } else if (e.type === 'finalLap') {
       this.hud.toast('Final lap');
-      this.audio.beep(587, 0.3);
+      this.audio.cue('final');
     } else if (e.type === 'lap' && e.entrant.isPlayer) {
       this.onLap(e.time, e.best);
     } else if (e.type === 'fastest' && e.entrant.isPlayer) {
+      this.audio.cue('record');
       this.hud.toast('Fastest lap', formatTime(e.time), 'purple');
     } else if (e.type === 'finish' && e.entrant.isPlayer) {
       this.stage = 'after';
       this.stageTime = 0;
       this.excitement = 1;
+      this.audio.cue(e.position <= 3 ? 'win' : 'finish');
+      this.audio.setScene('after');
       this.hud.toast(e.position === 1 ? 'Winner' : `P${e.position}`, 'Chequered flag', e.position <= 3 ? 'good' : '');
     }
   }
@@ -310,6 +324,7 @@ export class RaceGame {
       // A race lap sets the time to beat, but only trial laps leave a ghost.
       saveStore(RECORD_STORE, this.record);
     }
+    if (record && this.director.mode === 'trial') this.audio.cue('record');
     if (this.director.mode === 'trial') this.hud.toast(formatTime(time), record ? 'New record' : `+${(time - this.record.time).toFixed(3)}`, record ? 'purple' : '');
     else if (best && this.director.player.laps > 1) this.hud.toast(formatTime(time), 'Your best lap', 'good');
     this.recording = [];
@@ -320,6 +335,7 @@ export class RaceGame {
       this.audio.setMuted(!this.audio.muted);
       this.hud.toast(this.audio.muted ? 'Sound off' : 'Sound on');
     }
+    if (a === 'music') this.toggleMusic();
     if (a === 'post') this.post.bloomEnabled = this.post.blurEnabled = this.post.gradeEnabled = !this.post.gradeEnabled;
     if (this.stage === 'menu') return;
     if (a === 'pause' && this.stage !== 'after') this.setPaused(!this.paused);
@@ -330,6 +346,13 @@ export class RaceGame {
     if (a === 'shiftUp') this.car.shift(1);
     if (a === 'shiftDown') this.car.shift(-1);
     if (a === 'reset' && this.director.phase === 'racing') this.recover();
+  }
+
+  private toggleMusic(): void {
+    const { stage } = this.audio;
+    stage.setMusic(!stage.musicOn);
+    this.hud.music(stage.musicOn);
+    this.hud.toast(stage.musicOn ? 'Music on' : 'Music off');
   }
 
   /** Puts the car back on the racing line, rolling. */
@@ -567,6 +590,7 @@ export class RaceGame {
         this.race.shake(clamp(hit.force * 0.055, 0.05, 0.9));
         if (this.stage !== 'menu') this.audio.impact(hit.force);
       }
+      if (this.stage !== 'menu') this.audio.scrape(0.35 + hit.force * 0.1);
     }
   }
 
@@ -591,7 +615,9 @@ export class RaceGame {
     }
     // Titanium skids spark when the springs let the floor touch the road.
     const spark = (x: number, y: number, z: number, speed: number, ux: number, uz: number, springs: Suspension) => {
-      if (speed > 45 && springs.clearance <= 0.001 && Math.random() < dt * 60) this.effects.spray(x, y, z, ux * speed, uz * speed, 5, 2);
+      if (speed <= 45 || springs.clearance > 0.001 || Math.random() >= dt * 60) return;
+      this.effects.spray(x, y, z, ux * speed, uz * speed, 5, 2);
+      if (springs === car.suspension && this.stage !== 'menu') this.audio.scrape(0.3);
     };
     spark(car.x + sin * 1.6, car.y, car.z + cos * 1.6, car.forward, -sin, -cos, car.suspension);
     for (const r of this.rivals) {
@@ -689,6 +715,16 @@ export class RaceGame {
     }
   }
 
+  /** How much is at stake: speed, a rival within reach, the last lap, the front of the field. */
+  private heat(): number {
+    const { car, director } = this;
+    let near = 0;
+    for (const r of this.rivals) near = Math.max(near, 1 - Math.hypot(r.x - car.x, r.z - car.z) / 45);
+    const last = director.mode === 'race' && director.player.laps >= director.laps - 1 ? 0.25 : 0;
+    const front = director.mode === 'race' && director.order.indexOf(director.player) < 3 ? 0.12 : 0;
+    return Math.min(1, 0.4 * saturate(Math.abs(car.forward) / 75) + 0.4 * near + last + front + (car.ersActive ? 0.1 : 0));
+  }
+
   private updateAudio(): void {
     if (this.stage === 'menu') return;
     const { car } = this;
@@ -699,21 +735,22 @@ export class RaceGame {
     }
     this.side.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const passing: PassingCar[] = this.rivals
-      .map((r) => {
+      .map((r, id) => {
         const d = this.scratch.set(r.x, r.y, r.z).sub(camera.position);
         const distance = Math.max(1, d.length());
         d.divideScalar(distance);
         const u = -Math.sin(r.heading) * r.speed + Math.sin(car.heading) * car.forward;
         const w = -Math.cos(r.heading) * r.speed + Math.cos(car.heading) * car.forward;
-        return { distance, pan: d.dot(this.side), closing: -(u * d.x + w * d.z), speed: r.speed };
+        return { id, distance, pan: d.dot(this.side), closing: -(u * d.x + w * d.z), speed: r.speed };
       })
       .sort((a, b) => a.distance - b.distance);
     this.audio.update(
       {
         rpm: car.rpm, throttle: car.throttle, speed: Math.abs(car.forward), slide: Math.max(car.frontSlide * 0.7, car.rearSlide),
-        rumble: this.target.rumble, ers: car.ersActive, crowd: this.excitement,
+        rumble: this.target.rumble, ers: car.ersActive, crowd: this.excitement, cockpit: this.race.view === 'cockpit', heat: this.heat(),
       },
       passing,
+      this.frameTime,
     );
   }
 

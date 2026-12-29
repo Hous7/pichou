@@ -1,6 +1,6 @@
 import type { FlightInput } from '../aircraft/FlightModel';
 
-export type Action = 'missile' | 'flares' | 'burst' | 'reset' | 'post' | 'help' | 'invert' | 'camera' | 'pause' | 'mute';
+export type Action = 'missile' | 'flares' | 'burst' | 'reset' | 'post' | 'help' | 'invert' | 'camera' | 'pause' | 'mute' | 'music';
 
 export interface PilotInput extends FlightInput {
   gun: boolean;
@@ -8,7 +8,7 @@ export interface PilotInput extends FlightInput {
 
 const ACTIONS: Record<string, Action> = {
   KeyF: 'missile', KeyG: 'flares', KeyX: 'burst', KeyR: 'reset', KeyO: 'post', KeyH: 'help', KeyI: 'invert',
-  KeyC: 'camera', KeyP: 'pause', Escape: 'pause', KeyM: 'mute',
+  KeyC: 'camera', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyN: 'music',
 };
 const HELD = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space',

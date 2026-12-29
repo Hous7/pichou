@@ -24,7 +24,7 @@ const CHOICES: { key: keyof Settings; label: string; options: [string | number, 
 
 const KEYS: [string, string][] = [
   ['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Shift', 'Battery boost'], ['Space', 'Open rear wing'],
-  ['C', 'Camera'], ['B', 'Look back'], ['Q E', 'Shift gears'], ['R', 'Back to track'], ['P', 'Pause'], ['M', 'Sound'], ['H', 'Hide this list'],
+  ['C', 'Camera'], ['B', 'Look back'], ['Q E', 'Shift gears'], ['R', 'Back to track'], ['P', 'Pause'], ['M', 'Sound'], ['N', 'Music'], ['H', 'Hide this list'],
 ];
 
 export function loadStore<T>(key: string): Partial<T> {
@@ -62,6 +62,7 @@ export class RaceHud {
   onResume: () => void = () => {};
   onQuit: () => void = () => {};
   onFilm: () => void = () => {};
+  onMusic: () => void = () => {};
   private readonly el: Record<string, HTMLElement> = {};
   private readonly text = new Map<HTMLElement, string>();
   private readonly dots = new Map<Entrant, SVGCircleElement>();
@@ -109,7 +110,7 @@ export class RaceHud {
         </div>
       </section>
       <section class="menu small" id="pause" hidden>
-        <div class="card"><h2>Paused</h2><div class="acts"><button type="button" class="go" id="resume">Resume</button><button type="button" id="restart">Restart</button><button type="button" id="quit">Main menu</button></div></div>
+        <div class="card"><h2>Paused</h2><div class="acts"><button type="button" class="go" id="resume">Resume</button><button type="button" id="restart">Restart</button><button type="button" id="music"></button><button type="button" id="quit">Main menu</button></div></div>
       </section>
       <section class="menu small" id="results" hidden>
         <div class="card"><h2 id="resultTitle"></h2><div class="scroll"><table><thead><tr><th>Pos</th><th>Driver</th><th>Time</th><th>Best lap</th></tr></thead><tbody id="resultRows"></tbody></table></div><div class="acts"><button type="button" class="go" id="again">Race again</button><button type="button" id="toMenu">Main menu</button></div></div>
@@ -138,6 +139,7 @@ export class RaceHud {
     sync();
     const click = (id: string, f: () => void) => this.el[id].addEventListener('click', f);
     click('film', () => this.onFilm());
+    click('music', () => this.onMusic());
     click('resume', () => this.onResume());
     click('restart', () => this.onStart());
     click('again', () => this.onStart());
@@ -177,6 +179,11 @@ export class RaceHud {
   cover(on: boolean): void {
     this.el.menu.inert = on;
     if (!on) this.el.menu.querySelector<HTMLElement>('.go')?.focus({ preventScroll: true });
+  }
+
+  music(on: boolean): void {
+    this.el.music.textContent = on ? 'Music on' : 'Music off';
+    this.el.music.setAttribute('aria-pressed', String(on));
   }
 
   toggleKeys(): void {

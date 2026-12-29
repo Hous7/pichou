@@ -85,6 +85,9 @@ export class Game {
   private readonly look = { speed: 0, vanishingPoint: new THREE.Vector2(0.5, 0.5) };
   private readonly scratch = new THREE.Vector3();
   private readonly aim = new THREE.Vector3();
+  private readonly heard = new THREE.Vector3();
+  private readonly right = new THREE.Vector3();
+  private readonly passed = new Set<Raider>();
   readonly city: THREE.Vector3;
   private readonly contacts = new Map<Raider, Contact>();
   private level: Level = store.get('level') === 'veteran' ? 'veteran' : 'cadet';
@@ -151,6 +154,8 @@ export class Game {
     hud.onFight = () => this.begin('mission');
     hud.onFree = () => this.begin('free');
     hud.onFilm = () => this.watchFilm(false);
+    hud.onMusic = () => this.toggleMusic();
+    hud.music(this.audio.stage.musicOn);
     hud.onResume = () => this.pause(false);
     hud.onRestart = () => this.begin(this.mode === 'free' ? 'free' : 'mission');
     hud.onQuit = () => this.menu();
@@ -174,6 +179,8 @@ export class Game {
     this.resize(ratio);
     window.addEventListener('resize', () => this.resize());
     this.timer.connect(document);
+    // The menu has music, which browsers allow after the first touch or key.
+    for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => this.audio.start(), { once: true });
     this.menu();
   }
 
@@ -186,6 +193,7 @@ export class Game {
       this.timer.update(now);
       const frame = this.timer.getDelta();
       // The film covers the whole page. Skip drawing, but keep building terrain.
+      this.audio.curtain(this.film.playing);
       if (this.film.playing) {
         this.terrain.update(this.flight.position, this.flight.forward);
         return;
@@ -204,6 +212,7 @@ export class Game {
     this.effects.clear();
     this.chase.view = 'orbit';
     this.spawn();
+    this.audio.setScene('menu');
     this.hud.best(Number(store.get('best') ?? 0));
     this.hud.show('menu', false);
   }
@@ -219,12 +228,13 @@ export class Game {
     this.chase.view = VIEWS.find((v) => v === store.get('view')) ?? 'chase';
     this.spawn();
     this.hud.show('none', true, mode === 'mission');
+    this.audio.setScene(mode === 'mission' ? 'brief' : 'free');
     if (mode === 'mission') this.combat.start(this.level);
     else this.hud.toast('Free flight', 'Seven landmarks wait along the valley');
   }
 
   watchFilm(silent: boolean): void {
-    this.audio.silence();
+    this.audio.curtain(true);
     this.film.play(silent, () => this.timer.reset());
   }
 
@@ -263,6 +273,8 @@ export class Game {
         threat: Boolean(this.combat.ordnance.threat(flight.position)),
         lock: this.combat.lock.progress,
         flying: this.flying && this.down === 0,
+        cockpit: this.chase.view === 'nose',
+        danger: this.danger(),
       },
       frameTime,
     );
@@ -272,6 +284,32 @@ export class Game {
       this.helpTime -= frameTime;
       if (this.helpTime <= 0) this.hud.hideHelp();
     }
+  }
+
+  /** How tense the moment is, for the score. */
+  private danger(): number {
+    const { combat, flight } = this;
+    if (this.mode === 'free') return flight.speedFactor;
+    if (!combat.mission.running) return 0;
+    let near = 0;
+    for (const r of combat.raiders) {
+      const d = r.position.distanceTo(flight.position);
+      near = Math.max(near, 1 - d / 1800);
+      // Raiders that come within 140 m are heard going by, once each.
+      const c = this.contacts.get(r);
+      if (c && d < 140 && !this.passed.has(r)) {
+        this.passed.add(r);
+        this.audio.pass(this.panOf(r.position), d);
+      } else if (d > 420) this.passed.delete(r);
+    }
+    const threat = combat.ordnance.threat(flight.position) ? 0.3 : 0;
+    return Math.min(1, 0.12 + 0.55 * near + threat + 0.07 * combat.mission.wave + 0.35 * (1 - combat.mission.hull / 100) + 0.35 * (1 - combat.mission.city / 100));
+  }
+
+  /** Where a sound sits for the camera, from -1 left to 1 right. */
+  private panOf(at: THREE.Vector3): number {
+    const { camera } = this.chase;
+    return this.heard.copy(at).sub(camera.position).normalize().dot(this.right.set(1, 0, 0).applyQuaternion(camera.quaternion));
   }
 
   /** Follows the valley behind the menu and the result card. */
@@ -338,6 +376,7 @@ export class Game {
       this.audio.setMuted(!this.audio.muted);
       this.hud.toast(this.audio.muted ? 'Sound off' : 'Sound on');
     }
+    if (action === 'music') this.toggleMusic();
     if (action === 'post') {
       const on = !this.post.gradeEnabled;
       this.post.bloomEnabled = this.post.blurEnabled = this.post.gradeEnabled = on;
@@ -370,10 +409,17 @@ export class Game {
     }
   }
 
+  private toggleMusic(): void {
+    const { stage } = this.audio;
+    stage.setMusic(!stage.musicOn);
+    this.hud.music(stage.musicOn);
+    this.hud.toast(stage.musicOn ? 'Music on' : 'Music off');
+  }
+
   private explode(at: THREE.Vector3, scale: number): void {
     this.effects.explode(at, scale);
     this.chase.shake(0.8 * scale, at);
-    if (this.flying) this.audio.explosion(at.distanceTo(this.chase.camera.position));
+    if (this.flying) this.audio.explosion(at.distanceTo(this.chase.camera.position), scale, this.panOf(at));
   }
 
   private collided(): boolean {
@@ -390,6 +436,7 @@ export class Game {
     this.down = RESPAWN_DELAY;
     this.combat.player.alive = false;
     this.combat.lock.clear();
+    this.audio.cue('down');
     this.combat.mission.loseAircraft();
     const { mission } = this.combat;
     if (!this.ending) this.hud.toast('Aircraft lost', mission.running ? `${mission.aircraft} left` : 'Returning to the valley');
@@ -405,9 +452,20 @@ export class Game {
   }
 
   private onMission(e: MissionEvent): void {
+    if (e.type === 'brief') {
+      this.audio.setScene('brief');
+      if (e.wave === 1) this.audio.cue('start');
+    }
+    if (e.type === 'wave') {
+      this.audio.setScene('fight');
+      this.audio.cue('wave');
+    }
+    if (e.type === 'cleared') this.audio.cue('clear');
     if (e.type === 'brief') this.hud.toast(`Wave ${e.wave} of 5`, e.text);
     if (e.type === 'cleared') this.hud.toast(`Wave ${e.wave} cleared`, `+${e.bonus}`);
     if (e.type === 'won' || e.type === 'lost') {
+      this.audio.cue(e.type === 'won' ? 'win' : 'lose');
+      this.audio.setScene('end');
       this.hud.toast(e.reason);
       this.ending = DEBRIEF_DELAY;
     }
@@ -419,7 +477,6 @@ export class Game {
     const record = mission.score > best;
     if (record) store.set('best', String(mission.score));
     this.mode = 'debrief';
-    this.audio.silence();
     this.chase.view = 'orbit';
     this.hud.debrief(mission, record);
     this.hud.show('debrief', false);
