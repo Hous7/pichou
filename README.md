@@ -29,7 +29,7 @@ You need a browser with WebGL 2.
 | G | B | Flares. They shake off missiles within 900 m |
 | C | Y | Camera: chase, near, nose |
 | P or Esc | Start | Pause |
-| M, I, H | | Sound, invert pitch, key list |
+| M, N, I, H | | Sound, music, invert pitch, key list |
 | R | | Restart free flight |
 | X, O | | Test explosion, post effects on or off |
 
@@ -46,7 +46,7 @@ Raiders come in five waves. Hunters chase you. Strikers circle the Kasbah and we
 | Terrain | `src/world` | `heightfield.ts` is one analytic height function. Web workers build 600 m chunks at three detail levels, in priority order, around a point ahead of the aircraft. |
 | Aircraft | `src/aircraft` | Original twin-engine stealth jet in the spirit of the fictional F-52, loaded from `src/assets/models/jet.glb`. Flaperons, stabilators, rudders and nozzle petals move with the controls. |
 | Combat | `src/combat` | Waves, raider pilots, lock-on, homing missiles and tracers. It runs without a renderer, so the tests play whole missions. |
-| Sound | `src/audio` | Engines, weapons and warnings, all synthesised. |
+| Sound | `src/audio` | Mixing desk, layered score, engines, weapons and warnings. See Sound below. |
 | Lighting | `src/environment` | Sun at 13.5°. A texel-snapped shadow map covers nearby ground. Workers ray-march the height field to bake mountain shadows for all ground. Fog and sky share one colour function. |
 | Camera | `src/camera` | Damped heading, pitch and roll. Copies 50% of the bank, looks further ahead with speed, and widens from 56° to 86°. |
 | Particles | `src/effects` | Ring-buffer pools. The CPU writes a particle once and the vertex shader animates its whole life. |
