@@ -44,7 +44,7 @@ Raiders come in five waves. Hunters chase you. Strikers circle the Kasbah and we
 | System | Where | How it works |
 | --- | --- | --- |
 | Terrain | `src/world` | `heightfield.ts` is one analytic height function. Web workers build 600 m chunks at three detail levels, in priority order, around a point ahead of the aircraft. |
-| Aircraft | `src/aircraft` | Original twin-engine stealth jet in the spirit of the fictional F-52, loaded from `public/models/jet.glb`. Flaperons, stabilators, rudders and nozzle petals move with the controls. |
+| Aircraft | `src/aircraft` | Original twin-engine stealth jet in the spirit of the fictional F-52, loaded from `src/assets/models/jet.glb`. Flaperons, stabilators, rudders and nozzle petals move with the controls. |
 | Combat | `src/combat` | Waves, raider pilots, lock-on, homing missiles and tracers. It runs without a renderer, so the tests play whole missions. |
 | Sound | `src/audio` | Engines, weapons and warnings, all synthesised. |
 | Lighting | `src/environment` | Sun at 13.5°. A texel-snapped shadow map covers nearby ground. Workers ray-march the height field to bake mountain shadows for all ground. Fog and sky share one colour function. |
@@ -62,7 +62,7 @@ Open `/?debug` to get a `game` object in the console with the loop stopped. Call
 
 ## Blender models
 
-`blender/` builds the jet, the raider and the missile from code, then bakes panel lines, wear and markings into textures. You need Python 3.13 and Blender's own Python package. The finished files are in `public/models`, so the game does not need Blender to run.
+`blender/` builds the jet, the raider and the missile from code, then bakes panel lines, wear and markings into textures. You need Python 3.13 and Blender's own Python package. The finished files are in `src/assets/models`, so the game does not need Blender to run.
 
 ```sh
 pip install bpy==5.3.1

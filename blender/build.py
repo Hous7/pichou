@@ -1,7 +1,7 @@
 """Builds the game's aircraft in Blender and exports them as GLB files.
 
     pip install bpy            # Blender 5.3 as a Python module
-    python blender/build.py    # writes public/models/*.glb
+    python blender/build.py    # writes src/assets/models/*.glb
 
 Pass --quick for small textures, and --blend PATH to keep an editable .blend file.
 """
@@ -17,7 +17,7 @@ from kit import Part, between, round_loop, smooth_stations, wing  # noqa: E402
 from surface import Finish, atlas, bake, decal, export, panels, plain, wear  # noqa: E402
 
 QUICK = '--quick' in sys.argv
-OUT = os.path.join(HERE, '..', 'public', 'models')
+OUT = os.path.join(HERE, '..', 'src', 'assets', 'models')
 WORK = os.environ.get('KEF_WORK', os.path.join(HERE, 'work'))
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(WORK, exist_ok=True)

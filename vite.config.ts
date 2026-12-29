@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   // Relative URLs let the build run from any folder or static host.
   base: './',
+  assetsInclude: ['**/*.glb'],
   worker: { format: 'es' },
   build: {
     target: 'es2022',

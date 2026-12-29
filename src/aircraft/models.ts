@@ -51,9 +51,15 @@ function prepare(root: THREE.Object3D): void {
   }
 }
 
-export async function loadModels(base = import.meta.env.BASE_URL): Promise<GameModels> {
+export async function loadModels(): Promise<GameModels> {
+  const { jetData, raiderData } = await import('./modelData');
   const loader = new GLTFLoader();
-  const [jet, armed] = await Promise.all([loader.loadAsync(`${base}models/jet.glb`), loader.loadAsync(`${base}models/raider.glb`)]);
+  // Textures load as <img>. The default fetches blob: URLs, which strict page policies block.
+  loader.register((parser) => {
+    parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+    return { name: 'KEF_image_textures' };
+  });
+  const [jet, armed] = await Promise.all([loader.parseAsync(jetData(), ''), loader.parseAsync(raiderData(), '')]);
   prepare(jet.scene);
   prepare(armed.scene);
   const missile = armed.scene.getObjectByName('Missile') as THREE.Mesh;

@@ -33,7 +33,7 @@ scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
 
 model = 'raider' if '--raider' in args else 'jet'
-bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, '..', 'public', 'models', f'{model}.glb'))
+bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, '..', 'src', 'assets', 'models', f'{model}.glb'))
 jet = bpy.data.objects.new('Rig', None)
 scene.collection.objects.link(jet)
 for o in list(scene.objects):
