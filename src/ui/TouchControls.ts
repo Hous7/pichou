@@ -1,0 +1,57 @@
+import { clamp } from '../core/math';
+import type { Input } from '../core/Input';
+
+const RADIUS = 52;
+
+/** Thumb stick and three buttons, shown only on touch devices. */
+export function mountTouchControls(root: HTMLElement, input: Input): void {
+  if (!window.matchMedia('(pointer: coarse)').matches) return;
+  const panel = document.createElement('div');
+  panel.className = 'touch';
+  panel.innerHTML = `
+    <div class="stick" aria-label="Flight stick"><i></i></div>
+    <div class="pads">
+      <button type="button" data-do="reset">Reset</button>
+      <button type="button" data-do="fire">Rocket</button>
+      <button type="button" data-do="boost">Boost</button>
+    </div>`;
+  root.append(panel);
+  document.body.classList.add('has-touch');
+
+  const stick = panel.querySelector<HTMLElement>('.stick')!;
+  const knob = stick.querySelector<HTMLElement>('i')!;
+  const move = (e: PointerEvent) => {
+    const box = stick.getBoundingClientRect();
+    const x = clamp((e.clientX - box.left - box.width / 2) / RADIUS, -1, 1);
+    const y = clamp((e.clientY - box.top - box.height / 2) / RADIUS, -1, 1);
+    input.touch.roll = -x;
+    input.touch.pitch = y;
+    knob.style.transform = `translate(${x * RADIUS}px, ${y * RADIUS}px)`;
+  };
+  const release = () => {
+    input.touch.roll = input.touch.pitch = 0;
+    knob.style.transform = '';
+  };
+  stick.addEventListener('pointerdown', (e) => {
+    stick.setPointerCapture(e.pointerId);
+    move(e);
+  });
+  stick.addEventListener('pointermove', (e) => {
+    if (stick.hasPointerCapture(e.pointerId)) move(e);
+  });
+  stick.addEventListener('pointerup', release);
+  stick.addEventListener('pointercancel', release);
+
+  for (const b of panel.querySelectorAll<HTMLButtonElement>('button')) {
+    const action = b.dataset.do;
+    if (action === 'boost') {
+      b.addEventListener('pointerdown', (e) => {
+        b.setPointerCapture(e.pointerId);
+        input.touch.boost = true;
+      });
+      for (const end of ['pointerup', 'pointercancel']) b.addEventListener(end, () => (input.touch.boost = false));
+    } else {
+      b.addEventListener('pointerdown', () => input.trigger(action === 'fire' ? 'fire' : 'reset'));
+    }
+  }
+}
