@@ -155,3 +155,7 @@ The games mix it live. `src/audio/Stage.ts` is the mixing desk, `Score.ts` fades
 python sound/music.py       # needs numpy and ffmpeg, about a minute
 python sound/effects.py
 ```
+
+## Hosting
+
+`netlify.toml` holds the Netlify setup: the build, the addresses and the cache rules. `/` shows `home.html`, `/flight` the flight and `/race` the race.
