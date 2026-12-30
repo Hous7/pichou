@@ -158,4 +158,4 @@ python sound/effects.py
 
 ## Hosting
 
-`netlify.toml` holds the Netlify setup: the build, the addresses and the cache rules. `/` shows `home.html`, `/flight` the flight and `/race` the race.
+`netlify.toml` holds the Netlify build. `public/_redirects` and `public/_headers` hold the addresses and cache rules. `/` shows `home.html`, `/flight` the flight and `/race` the race.

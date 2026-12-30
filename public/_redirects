@@ -1,0 +1,5 @@
+/            /home.html    200!
+/flight      /index.html   200
+/race        /race.html    200
+/flight/*    /:splat       200
+/race/*      /:splat       200
